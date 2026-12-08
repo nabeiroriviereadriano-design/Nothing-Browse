@@ -26,6 +26,7 @@ object TestHooks {
         }
         intent.getStringExtra("nb_test_download")?.let { url ->
             Log.i(TAG, "download $url")
+            Nav.closeDownload()
             app.scope.launch {
                 try {
                     val info = app.ytdlp.analyze(url, null, null)
@@ -39,6 +40,18 @@ object TestHooks {
                 }
                 Nav.open(Screen.DOWNLOADS)
             }
+            return true
+        }
+        if (intent.hasExtra("nb_test_sheet")) {
+            Nav.screen = Screen.BROWSER
+            app.tabs.current?.let { t ->
+                Log.i(TAG, "sheet ${t.url} media=${t.media.map { it.kind + " " + it.url }}")
+                Nav.openDownload(t)
+            }
+            return true
+        }
+        if (intent.hasExtra("nb_test_update")) {
+            app.scope.launch { val m = app.ytdlp.update(); Log.i(TAG, "update: $m"); app.prompts.toast(m) }
             return true
         }
         intent.getStringExtra("nb_test_screen")?.let { name ->

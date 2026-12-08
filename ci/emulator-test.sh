@@ -23,10 +23,22 @@ adb shell am start -W -a android.intent.action.VIEW -d "https://en.m.wikipedia.o
 sleep 30
 shot 02-page
 
+echo "== 2b. page avec une vidéo (détecteur de flux)"
+adb shell am start -W -a android.intent.action.VIEW -d "https://www.w3schools.com/html/html5_video.asp" -n "$ACT"
+sleep 40
+shot 02b-page-video
+adb shell am start -W -n "$ACT" --es nb_test_sheet 1
+sleep 50
+shot 02c-fenetre-video
+
 echo "== 3. analyse flux HLS"
 adb shell am start -W -n "$ACT" --es nb_test_analyze "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
 sleep 50
 shot 03-analyse-hls
+
+echo "== 3b. mise à jour de yt-dlp"
+adb shell am start -W -n "$ACT" --es nb_test_update 1
+sleep 45
 
 echo "== 4. analyse YouTube"
 adb shell am start -W -n "$ACT" --es nb_test_analyze "https://www.youtube.com/watch?v=jNQXAC9IVRw"
@@ -54,7 +66,7 @@ adb shell am start -W -a android.intent.action.VIEW -d "https://addons.mozilla.o
 sleep 35
 shot 09-amo
 
-adb shell ls -la "/sdcard/Movies/Nothing Browse/" > "$OUT/films.txt" 2>&1 || true
+adb shell 'ls -la "/sdcard/Movies/Nothing Browse/"' > "$OUT/films.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat.txt" || true
 adb logcat -d -s NBTest:V Ytdlp:V Extensions:V AndroidRuntime:E GeckoConsole:V youtubedl-android:V > "$OUT/logcat-app.txt" || true
 adb logcat -d | grep -iE "nothing.browse|FATAL|NBTest|Ytdlp|yt-dlp|youtubedl|WebExtension|sniffer" | tail -400 > "$OUT/logcat-filtre.txt" || true

@@ -107,7 +107,7 @@ private fun TabCard(t: Tab, selected: Boolean) {
             .clickable { tm.select(t); Nav.screen = Screen.BROWSER },
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteBadge(t.url, 22.dp, t.private)
+            SiteBadge(t.url, 22.dp, t.private, title = if (t.showHome) "Accueil" else t.title)
             Spacer(Modifier.width(8.dp))
             Text(t.displayTitle, color = c.text, style = MaterialTheme.typography.labelMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

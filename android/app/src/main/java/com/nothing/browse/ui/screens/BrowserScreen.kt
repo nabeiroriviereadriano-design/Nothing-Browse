@@ -350,7 +350,7 @@ fun HomeScreen(tab: Tab?) {
                                     .padding(vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                SiteBadge(b.url, 48.dp)
+                                SiteBadge(b.url, 48.dp, title = b.title)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     b.title, color = c.text, style = MaterialTheme.typography.labelMedium,

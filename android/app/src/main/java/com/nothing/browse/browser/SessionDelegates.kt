@@ -32,11 +32,11 @@ object SessionDelegates {
                 perms: MutableList<PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
-                if (url == null) return
-                if (url == "about:blank" && (tab.showHome || tab.url == HOME_URL)) return
+                // about:blank : page transitoire à l'ouverture d'une session, jamais affichée.
+                if (url == null || url == "about:blank") return
                 if (pageKey(url) != pageKey(tab.url)) tab.media.clear()
                 tab.url = url
-                if (url != "about:blank") tab.showHome = false
+                tab.showHome = false
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { tab.canGoBack = canGoBack }

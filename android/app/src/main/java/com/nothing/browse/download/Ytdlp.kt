@@ -19,6 +19,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoSession
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
 
 /** yt-dlp embarqué (Python + QuickJS + ffmpeg fournis par youtubedl-android). */
@@ -50,7 +53,7 @@ class Ytdlp(private val app: NothingBrowseApp) {
             try {
                 YoutubeDL.getInstance().init(app)
                 FFmpeg.getInstance().init(app)
-                version.value = currentVersion()
+                version.value = app.prefs.ytdlpVersion ?: probeVersion()?.also { app.prefs.ytdlpVersion = it }
                 state.value = State.READY
                 ready.complete(true)
             } catch (e: Throwable) {
@@ -68,25 +71,29 @@ class Ytdlp(private val app: NothingBrowseApp) {
         }
     }
 
-    private fun currentVersion(): String? =
-        YoutubeDL.getInstance().versionName(app) ?: YoutubeDL.getInstance().version(app)
-
     suspend fun awaitReady(): Boolean = ready.await()
 
-    /** Met à jour yt-dlp depuis GitHub ; renvoie un message lisible. */
+    /**
+     * Met à jour yt-dlp depuis GitHub ; renvoie un message lisible.
+     * Téléchargement direct de la release (pas l'API GitHub, souvent limitée).
+     */
     suspend fun update(): String = withContext(Dispatchers.IO) {
         if (!awaitReady()) return@withContext "yt-dlp n'a pas pu démarrer : ${initError.orEmpty()}"
         updateLock.withLock {
             if (busy.get() > 0 || app.downloads.activeCount() > 0) return@withLock "Mise à jour reportée : des téléchargements sont en cours."
             state.value = State.UPDATING
             try {
-                val channel = if (app.prefs.settings.value.ytdlpNightly) YoutubeDL.UpdateChannel.NIGHTLY
-                else YoutubeDL.UpdateChannel.STABLE
-                val res = YoutubeDL.getInstance().updateYoutubeDL(app, channel)
+                val repo = if (app.prefs.settings.value.ytdlpNightly) "yt-dlp/yt-dlp-nightly-builds" else "yt-dlp/yt-dlp"
+                val tag = latestTag(repo) ?: throw IOException("version introuvable")
+                if (tag == version.value) {
+                    app.prefs.lastYtdlpUpdate = System.currentTimeMillis()
+                    return@withLock "yt-dlp est déjà à jour ($tag)"
+                }
+                installBinary("https://github.com/$repo/releases/download/$tag/yt-dlp")
                 app.prefs.lastYtdlpUpdate = System.currentTimeMillis()
-                version.value = currentVersion()
-                if (res == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) "yt-dlp est déjà à jour (${version.value})"
-                else "yt-dlp mis à jour : ${version.value}"
+                app.prefs.ytdlpVersion = tag
+                version.value = tag
+                "yt-dlp mis à jour : $tag"
             } catch (e: Exception) {
                 Log.e(TAG, "update", e)
                 "Mise à jour de yt-dlp impossible (connexion ?)"
@@ -95,6 +102,54 @@ class Ytdlp(private val app: NothingBrowseApp) {
             }
         }
     }
+
+    /** Dernière version : redirection de /releases/latest vers /releases/tag/<version>. */
+    private fun latestTag(repo: String): String? {
+        val c = (URL("https://github.com/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("User-Agent", "NothingBrowse")
+        }
+        return try {
+            c.responseCode
+            c.getHeaderField("Location")?.substringAfterLast("/tag/", "")?.trim()?.ifBlank { null }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun installBinary(url: String) {
+        val target = File(File(File(app.noBackupFilesDir, YoutubeDL.baseName), YoutubeDL.ytdlpDirName), YoutubeDL.ytdlpBin)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "yt-dlp.download")
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("User-Agent", "NothingBrowse")
+        }
+        try {
+            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it, 128 * 1024) } }
+        } finally {
+            c.disconnect()
+        }
+        // Le binaire yt-dlp « zipapp » commence par un shebang Python et pèse plusieurs Mo.
+        val head = tmp.inputStream().use { val b = ByteArray(2); it.read(b); String(b) }
+        if (tmp.length() < 1_000_000 || head != "#!") { tmp.delete(); throw IOException("fichier yt-dlp invalide") }
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+        }
+    }
+
+    /** Version réellement installée (yt-dlp --version), mémorisée. */
+    private fun probeVersion(): String? = runCatching {
+        val r = YoutubeDLRequest(emptyList<String>())
+        r.addOption("--version")
+        YoutubeDL.getInstance().execute(r, null, false, null).out.trim().lineSequence().firstOrNull()?.trim()
+    }.getOrNull()
 
     /** Analyse une page ou un flux : titre + qualités disponibles. */
     suspend fun analyze(url: String, referer: String?, cookies: File?): MediaInfo = withContext(Dispatchers.IO) {

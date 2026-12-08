@@ -39,10 +39,22 @@ fun toUrl(input: String, engine: SearchEngine): String {
 fun displayUrl(url: String, engine: SearchEngine): String {
     if (url == HOME_URL) return ""
     val u = runCatching { Uri.parse(url) }.getOrNull() ?: return url
-    val q = u.getQueryParameter("q")
+    if (!u.isHierarchical) return if (url.startsWith("data:")) "Page d'erreur" else url.take(60)
+    val q = runCatching { u.getQueryParameter("q") }.getOrNull()
     val searchHost = hostOf(engine.template.replace("%s", ""))
     if (q != null && hostOf(url) == searchHost) return q
     return hostOf(url).ifBlank { url }
 }
 
 fun isWebUrl(url: String?): Boolean = url != null && (url.startsWith("http://") || url.startsWith("https://"))
+
+/** Nom court du site (« youtube » pour m.youtube.com), pour les pastilles. */
+fun siteName(url: String?): String {
+    val parts = hostOf(url).split('.').filter { it.isNotBlank() }
+    val core = parts.dropWhile { it in setOf("m", "mobile", "www", "fr", "en", "de", "es", "it", "amp") && parts.size > 2 }
+    return when {
+        core.size >= 2 -> core[core.size - 2]
+        core.isNotEmpty() -> core[0]
+        else -> ""
+    }
+}

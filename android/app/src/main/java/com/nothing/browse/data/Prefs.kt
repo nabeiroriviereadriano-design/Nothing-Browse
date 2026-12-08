@@ -69,6 +69,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_ytdlp_update", 0L)
         set(v) = sp.edit().putLong("last_ytdlp_update", v).apply()
 
+    var ytdlpVersion: String?
+        get() = sp.getString("ytdlp_version", null)
+        set(v) = sp.edit().putString("ytdlp_version", v).apply()
+
     var firstRunDone: Boolean
         get() = sp.getBoolean("first_run_done", false)
         set(v) = sp.edit().putBoolean("first_run_done", v).apply()

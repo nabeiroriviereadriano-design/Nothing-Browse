@@ -165,7 +165,7 @@ private fun LinkRow(title: String, url: String, pinned: Boolean, onClick: () -> 
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteBadge(url, 36.dp)
+        SiteBadge(url, 36.dp, title = title.takeIf { it != url })
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = c.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

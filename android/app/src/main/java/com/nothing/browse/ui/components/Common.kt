@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.browse.app
-import com.nothing.browse.browser.hostOf
+import com.nothing.browse.browser.siteName
 import com.nothing.browse.ui.theme.Nb
 import kotlinx.coroutines.delay
 
@@ -87,8 +87,10 @@ fun ScreenHeader(title: String, onBack: () -> Unit, actions: @Composable RowScop
     ) {
         NbIconButton(NbIcons.Back, "Retour", onClick = onBack)
         Spacer(Modifier.width(4.dp))
-        DotMatrixText(title, c.text, dot = 3.dp, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.weight(1f))
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val dot = minOf(3.dp, maxWidth / (title.length * 6 + 1).coerceAtLeast(1))
+            DotMatrixText(title, c.text, dot = dot)
+        }
         actions()
     }
 }
@@ -161,10 +163,10 @@ fun <T> ChipRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Un
 
 /** Pastille ronde avec l'initiale du site (pas de favicon téléchargée : rapide et privé). */
 @Composable
-fun SiteBadge(url: String, size: Dp = 40.dp, private: Boolean = false) {
+fun SiteBadge(url: String, size: Dp = 40.dp, private: Boolean = false, title: String? = null) {
     val c = Nb.c
-    val host = hostOf(url)
-    val letter = host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
+    val source = title?.takeIf { it.isNotBlank() } ?: siteName(url)
+    val letter = source.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
     Box(
         Modifier.size(size).clip(CircleShape).background(c.surfaceHigh)
             .border(1.dp, if (private) c.accent else c.line, CircleShape),
@@ -233,9 +235,11 @@ fun OutlinePill(text: String, modifier: Modifier = Modifier, accent: Boolean = f
 @Composable
 fun EmptyState(title: String, sub: String) {
     val c = Nb.c
-    Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        DotMatrixText(title, c.textFaint, dot = 4.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        DotMatrixText(title, c.textFaint, dot = minOf(4.dp, maxWidth / (title.length * 6 + 1).coerceAtLeast(1)))
         Spacer(Modifier.height(14.dp))
-        Text(sub, color = c.textDim, style = MaterialTheme.typography.bodyMedium)
+        if (sub.isNotBlank()) Text(sub, color = c.textDim, style = MaterialTheme.typography.bodyMedium)
+      }
     }
 }
