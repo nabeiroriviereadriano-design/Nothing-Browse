@@ -5,6 +5,9 @@ on:
     branches: ["dev/**"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   emulator:
     name: Test sur émulateur Android
@@ -40,8 +43,21 @@ jobs:
           disable-animations: true
           script: bash ci/emulator-test.sh
 
-      - uses: actions/upload-artifact@v4
+      - name: Journal de l'appli
         if: always()
-        with:
-          name: test-results
-          path: out-test/
+        run: |
+          echo "---- crash ----"; cat out-test/crash.txt 2>/dev/null | head -150 || true
+          echo "---- appli ----"; tail -250 out-test/logcat-app.txt 2>/dev/null || true
+          echo "---- films ----"; cat out-test/films.txt 2>/dev/null || true
+          cat out-test/pid.txt 2>/dev/null || true
+
+      # Résultats (captures d'écran, logcat) publiés sur la branche ci-results.
+      - name: Publier les résultats
+        if: always()
+        run: |
+          cd out-test
+          git init -q
+          git checkout -q -b ci-results
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Résultats du test ${{ github.run_number }} (${{ github.sha }})"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-results

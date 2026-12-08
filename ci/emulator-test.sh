@@ -19,7 +19,7 @@ sleep 45
 shot 01-accueil
 
 echo "== 2. page web"
-adb shell am start -W -a android.intent.action.VIEW -d "https://en.m.wikipedia.org/wiki/Nothing_(company)" -n "$ACT"
+adb shell am start -W -a android.intent.action.VIEW -d "https://en.m.wikipedia.org/wiki/Web_browser" -n "$ACT"
 sleep 30
 shot 02-page
 
@@ -56,7 +56,8 @@ shot 09-amo
 
 adb shell ls -la "/sdcard/Movies/Nothing Browse/" > "$OUT/films.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat.txt" || true
-adb logcat -d -s NBTest:V Ytdlp:V Extensions:V AndroidRuntime:E > "$OUT/logcat-app.txt" || true
+adb logcat -d -s NBTest:V Ytdlp:V Extensions:V AndroidRuntime:E GeckoConsole:V youtubedl-android:V > "$OUT/logcat-app.txt" || true
+adb logcat -d | grep -iE "nothing.browse|FATAL|NBTest|Ytdlp|yt-dlp|youtubedl|WebExtension|sniffer" | tail -400 > "$OUT/logcat-filtre.txt" || true
 crashes
 adb shell pidof "$PKG" > "$OUT/pid.txt" || echo "process mort" > "$OUT/pid.txt"
 echo "terminé"
