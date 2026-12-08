@@ -303,6 +303,9 @@ class ExtensionManager(private val app: NothingBrowseApp) {
             origins: Array<String>,
             dataCollectionPermissions: Array<String>,
         ): GeckoResult<WebExtension.PermissionPromptResponse>? {
+            if (com.nothing.browse.BuildConfig.DEBUG && com.nothing.browse.TestHooks.autoAcceptInstall) {
+                return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
+            }
             val r = GeckoResult<WebExtension.PermissionPromptResponse>()
             val p = UiPrompt.ExtensionInstall(
                 name = extension.metaData.name ?: extension.id,

@@ -61,6 +61,16 @@ adb shell am start -W -n "$ACT" --es nb_test_screen tabs
 sleep 4
 shot 08-onglets
 
+echo "== 6b. installation d'uBlock Origin sans compte"
+adb shell am start -W -n "$ACT" --es nb_test_install "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+sleep 40
+shot 06b-extension-installee
+adb shell am start -W -a android.intent.action.VIEW -d "https://www.lemonde.fr/" -n "$ACT"
+sleep 35
+adb shell am start -W -n "$ACT" --es nb_test_menu 1
+sleep 5
+shot 06c-menu-ublock
+
 echo "== 7. catalogue d'extensions"
 adb shell am start -W -a android.intent.action.VIEW -d "https://addons.mozilla.org/fr/android/addon/ublock-origin/" -n "$ACT"
 sleep 35

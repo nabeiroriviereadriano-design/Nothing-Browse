@@ -119,7 +119,7 @@ class TabManager(private val app: NothingBrowseApp) {
         if (idx < 0) return
         val wasCurrent = tab.id == currentId
         tabs.removeAt(idx)
-        tab.session?.close()
+        tab.session?.let { detachAndClose(it) }
         tab.session = null
         if (wasCurrent) {
             val parent = tab.parentId?.let { byId(it) }
@@ -133,7 +133,7 @@ class TabManager(private val app: NothingBrowseApp) {
 
     fun closeAll(private: Boolean) {
         tabs.filter { it.private == private }.forEach { t ->
-            tabs.remove(t); t.session?.close(); t.session = null
+            tabs.remove(t); t.session?.let { detachAndClose(it) }; t.session = null
         }
         if (current == null) {
             val other = tabs.lastOrNull()
@@ -174,6 +174,12 @@ class TabManager(private val app: NothingBrowseApp) {
         return false
     }
 
+    /** Détache la session de la vue Gecko avant de la fermer. */
+    private fun detachAndClose(s: GeckoSession) {
+        com.nothing.browse.ui.screens.BrowserView.view?.let { v -> if (v.session === s) runCatching { v.releaseSession() } }
+        runCatching { s.close() }
+    }
+
     fun setDesktop(tab: Tab, desktop: Boolean) {
         tab.desktop = desktop
         tab.session?.settings?.let {
@@ -187,7 +193,7 @@ class TabManager(private val app: NothingBrowseApp) {
     fun recover(tab: Tab) {
         val old = tab.session ?: return
         tab.session = null
-        runCatching { old.close() }
+        detachAndClose(old)
         tab.loading = false
         if (tab.id == currentId) select(tab)
         app.prompts.toast("La page a planté, elle a été rechargée.")

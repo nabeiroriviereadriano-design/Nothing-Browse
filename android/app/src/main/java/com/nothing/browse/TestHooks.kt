@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
  */
 object TestHooks {
     private const val TAG = "NBTest"
+    /** Accepte automatiquement l'installation d'extension (tests uniquement). */
+    @Volatile var autoAcceptInstall = false
 
     fun handle(intent: Intent): Boolean {
         if (!BuildConfig.DEBUG) return false
@@ -48,6 +50,17 @@ object TestHooks {
                 Log.i(TAG, "sheet ${t.url} media=${t.media.map { it.kind + " " + it.url }}")
                 Nav.openDownload(t)
             }
+            return true
+        }
+        intent.getStringExtra("nb_test_install")?.let { url ->
+            autoAcceptInstall = true
+            app.extensions.install(url)
+            Nav.open(Screen.EXTENSIONS)
+            return true
+        }
+        if (intent.hasExtra("nb_test_menu")) {
+            Nav.screen = Screen.BROWSER
+            Nav.menuOpen = true
             return true
         }
         if (intent.hasExtra("nb_test_update")) {
