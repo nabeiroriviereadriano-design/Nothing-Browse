@@ -236,8 +236,9 @@ fun OutlinePill(text: String, modifier: Modifier = Modifier, accent: Boolean = f
 fun EmptyState(title: String, sub: String) {
     val c = Nb.c
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
+      val dot = minOf(4.dp, maxWidth / (title.length * 6 + 1).coerceAtLeast(1))
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        DotMatrixText(title, c.textFaint, dot = minOf(4.dp, maxWidth / (title.length * 6 + 1).coerceAtLeast(1)))
+        DotMatrixText(title, c.textFaint, dot = dot)
         Spacer(Modifier.height(14.dp))
         if (sub.isNotBlank()) Text(sub, color = c.textDim, style = MaterialTheme.typography.bodyMedium)
       }
