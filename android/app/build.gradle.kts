@@ -16,7 +16,10 @@ fun signingValue(key: String, env: String): String? =
 
 android {
     namespace = "com.nothing.browse"
-    compileSdk = 37
+    // GeckoView 161 exige l'API 37.2 (AAR metadata).
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.nothing.browse"
