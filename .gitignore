@@ -1,0 +1,11 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+android/local.properties
+android/keystore.properties
+*.jks
+!android/app/signing/dev.keystore
+.idea/
+*.iml
+.DS_Store
