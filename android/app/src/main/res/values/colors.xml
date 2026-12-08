@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nb_black">#FF000000</color>
+    <color name="nb_red">#FFD71921</color>
+    <color name="nb_white">#FFF2F2F0</color>
+</resources>

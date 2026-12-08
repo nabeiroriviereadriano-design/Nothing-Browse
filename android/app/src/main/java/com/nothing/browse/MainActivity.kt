@@ -1,0 +1,149 @@
+package com.nothing.browse
+
+import android.app.SearchManager
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.nothing.browse.browser.ActivityBridge
+import com.nothing.browse.browser.toUrl
+import com.nothing.browse.ui.AppRoot
+import com.nothing.browse.ui.Nav
+import com.nothing.browse.ui.Screen
+import com.nothing.browse.ui.theme.NothingTheme
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private var pendingFiles: ((List<Uri>?) -> Unit)? = null
+    private val pickOne = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingFiles?.invoke(uri?.let { listOf(it) }); pendingFiles = null
+    }
+    private val pickMany = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingFiles?.invoke(uris); pendingFiles = null
+    }
+    private var pendingPerms: ((Boolean) -> Unit)? = null
+    private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        pendingPerms?.invoke(res.values.all { it }); pendingPerms = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        bindBridge()
+        handleIntent(intent)
+        setContent {
+            val s by app.prefs.settings.collectAsState()
+            val tab = app.tabs.current
+            val private = tab?.private == true
+            // Captures d'écran bloquées dans les onglets privés (réglable).
+            LaunchedEffect(private, s.securePrivate) {
+                if (private && s.securePrivate) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            NothingTheme(s, forceDark = private) { AppRoot() }
+        }
+        if (savedInstanceState == null && app.prefs.settings.value.autoUpdateCheck && !updateChecked) {
+            updateChecked = true
+            app.scope.launch { app.updater.check(silent = true) }
+        }
+    }
+
+    private fun bindBridge() {
+        ActivityBridge.activity = this
+        ActivityBridge.pickFiles = { mimes, multiple, cb ->
+            pendingFiles = cb
+            try {
+                if (multiple) pickMany.launch(mimes) else pickOne.launch(mimes)
+            } catch (e: Exception) {
+                pendingFiles = null; cb(null)
+            }
+        }
+        ActivityBridge.requestPermissions = { p, cb ->
+            pendingPerms = cb
+            try { perms.launch(p) } catch (e: Exception) { pendingPerms = null; cb(false) }
+        }
+        ActivityBridge.onFullscreen = { on -> setFullscreen(on) }
+    }
+
+    private fun setFullscreen(on: Boolean) {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            c.hide(WindowInsetsCompat.Type.systemBars())
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            c.show(WindowInsetsCompat.Type.systemBars())
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent ?: return
+        val tabs = app.tabs
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val url = intent.dataString ?: return
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    tabs.newTab(url); Nav.open(Screen.BROWSER)
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                val link = Regex("https?://\\S+").find(text)?.value
+                tabs.newTab(link ?: toUrl(text, app.prefs.engine)); Nav.open(Screen.BROWSER)
+            }
+            Intent.ACTION_WEB_SEARCH -> {
+                val q = intent.getStringExtra(SearchManager.QUERY) ?: return
+                tabs.newTab(toUrl(q, app.prefs.engine)); Nav.open(Screen.BROWSER)
+            }
+            ACTION_DOWNLOADS -> Nav.open(Screen.DOWNLOADS)
+        }
+        // Évite de rejouer l'intent après rotation / retour.
+        setIntent(Intent(this, MainActivity::class.java))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        bindBridge()
+        app.tabs.current?.session?.setActive(true)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        app.tabs.persistNow()
+    }
+
+    override fun onDestroy() {
+        if (ActivityBridge.activity === this) {
+            ActivityBridge.activity = null
+            ActivityBridge.pickFiles = null
+            ActivityBridge.requestPermissions = null
+            ActivityBridge.onFullscreen = null
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_DOWNLOADS = "com.nothing.browse.DOWNLOADS"
+        private var updateChecked = false
+    }
+}
