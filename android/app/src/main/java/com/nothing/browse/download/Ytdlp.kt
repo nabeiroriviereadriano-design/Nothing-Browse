@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,6 +34,14 @@ class Ytdlp(private val app: NothingBrowseApp) {
     private val ready = CompletableDeferred<Boolean>()
     private val updateLock = Mutex()
     private val seq = AtomicInteger(1)
+    /** Analyses + téléchargements en cours : yt-dlp ne doit pas être remplacé pendant ce temps. */
+    private val busy = AtomicInteger(0)
+
+    private suspend fun <T> using(block: suspend () -> T): T {
+        while (state.value == State.UPDATING) delay(200)
+        busy.incrementAndGet()
+        try { return block() } finally { busy.decrementAndGet() }
+    }
 
     val userAgent: String by lazy { GeckoSession.getDefaultUserAgent() }
 
@@ -68,7 +77,7 @@ class Ytdlp(private val app: NothingBrowseApp) {
     suspend fun update(): String = withContext(Dispatchers.IO) {
         if (!awaitReady()) return@withContext "yt-dlp n'a pas pu démarrer : ${initError.orEmpty()}"
         updateLock.withLock {
-            if (app.downloads.activeCount() > 0) return@withLock "Mise à jour reportée : des téléchargements sont en cours."
+            if (busy.get() > 0 || app.downloads.activeCount() > 0) return@withLock "Mise à jour reportée : des téléchargements sont en cours."
             state.value = State.UPDATING
             try {
                 val channel = if (app.prefs.settings.value.ytdlpNightly) YoutubeDL.UpdateChannel.NIGHTLY
@@ -90,6 +99,10 @@ class Ytdlp(private val app: NothingBrowseApp) {
     /** Analyse une page ou un flux : titre + qualités disponibles. */
     suspend fun analyze(url: String, referer: String?, cookies: File?): MediaInfo = withContext(Dispatchers.IO) {
         if (!awaitReady()) throw YoutubeDLException("yt-dlp indisponible : ${initError.orEmpty()}")
+        using { analyzeNow(url, referer, cookies) }
+    }
+
+    private fun analyzeNow(url: String, referer: String?, cookies: File?): MediaInfo {
         val req = YoutubeDLRequest(url)
         req.addOption("-J")
         req.addOption("--no-playlist")
@@ -103,7 +116,7 @@ class Ytdlp(private val app: NothingBrowseApp) {
         val res = YoutubeDL.getInstance().execute(req, pid, false, null)
         val json = res.out.lineSequence().firstOrNull { it.trimStart().startsWith("{") }
             ?: throw YoutubeDLException("Réponse vide")
-        MediaParser.parse(JSONObject(json), url, referer)
+        return MediaParser.parse(JSONObject(json), url, referer)
     }
 
     /**
@@ -113,6 +126,10 @@ class Ytdlp(private val app: NothingBrowseApp) {
     suspend fun download(job: DownloadJob, dir: File, cookies: File?, onProgress: (Float, Long, String) -> Unit): File =
         withContext(Dispatchers.IO) {
             if (!awaitReady()) throw YoutubeDLException("yt-dlp indisponible : ${initError.orEmpty()}")
+            using { downloadNow(job, dir, cookies, onProgress) }
+        }
+
+    private fun downloadNow(job: DownloadJob, dir: File, cookies: File?, onProgress: (Float, Long, String) -> Unit): File {
             dir.deleteRecursively()
             dir.mkdirs()
             val s = app.prefs.settings.value
@@ -141,7 +158,7 @@ class Ytdlp(private val app: NothingBrowseApp) {
                 req.addOption("-o", File(dir, "%(title).90B [%(height)sp].%(ext)s").absolutePath)
             }
             YoutubeDL.getInstance().execute(req, job.processId, false, onProgress)
-            dir.listFiles()
+            return dir.listFiles()
                 ?.filter { f ->
                     f.isFile && f.length() > 0 && !f.name.endsWith(".part") && !f.name.endsWith(".ytdl") &&
                         !f.name.contains(".temp.") && !f.name.endsWith(".json")

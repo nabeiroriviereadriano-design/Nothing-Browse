@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        if (TestHooks.handle(intent)) { setIntent(Intent(this, MainActivity::class.java)); return }
         val tabs = app.tabs
         when (intent.action) {
             Intent.ACTION_VIEW -> {

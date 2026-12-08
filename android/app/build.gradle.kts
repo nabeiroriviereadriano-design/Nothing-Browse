@@ -30,7 +30,9 @@ android {
         versionName = System.getenv("NB_VERSION_NAME") ?: "1.0.0-dev"
         buildConfigField("String", "GITHUB_REPO", "\"nabeiroriviereadriano-design/Nothing-Browse\"")
         // Téléphones récents uniquement : divise la taille de l'APK par ~3.
-        ndk { abiFilters += listOf("arm64-v8a") }
+        // (-Pabis=x86_64 pour les tests sur émulateur en CI)
+        val abis = (project.findProperty("abis") as String?)?.split(",") ?: listOf("arm64-v8a")
+        ndk { abiFilters += abis }
     }
 
     signingConfigs {
