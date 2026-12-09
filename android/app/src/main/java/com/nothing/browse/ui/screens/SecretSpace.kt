@@ -486,7 +486,7 @@ fun SecretSettingsSheet() {
                 "Ou passer du code au mot de passe", NbIcons.Edit,
             ) { v.showSettings = false; v.showSetup = true }
             if (SecretActions.biometricAvailable(ctx)) {
-                ToggleRow("Empreinte digitale", "Déverrouillage rapide", v.biometric) { v.setBiometric(it) }
+                ToggleRow("Empreinte digitale", "Déverrouillage rapide", v.biometric) { v.changeBiometric(it) }
             }
             SectionLabel("Verrouillage automatique")
             ChipRow(
@@ -502,7 +502,7 @@ fun SecretSettingsSheet() {
                 "Masquer l'entrée du menu",
                 "Accès par appui long sur l'horloge de l'accueil",
                 v.hideEntry,
-            ) { v.setHideEntry(it) }
+            ) { v.changeHideEntry(it) }
             HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 8.dp))
             SettingRow("Effacer l'espace secret", "Onglets, connexions, historique, favoris, vidéos et code", NbIcons.Trash, danger = true) {
                 askWipe = true

@@ -51,9 +51,9 @@ class SecretVault(context: Context) {
 
     private var backgroundAt = 0L
 
-    fun setBiometric(on: Boolean) { biometric = on; sp.edit().putBoolean("biometric", on).apply() }
+    fun changeBiometric(on: Boolean) { biometric = on; sp.edit().putBoolean("biometric", on).apply() }
     fun setAutoLock(ms: Long) { autoLockMs = ms; sp.edit().putLong("autolock", ms).apply() }
-    fun setHideEntry(on: Boolean) { hideEntry = on; sp.edit().putBoolean("hide", on).apply() }
+    fun changeHideEntry(on: Boolean) { hideEntry = on; sp.edit().putBoolean("hide", on).apply() }
 
     fun setup(type: LockType, secret: String, useBiometric: Boolean) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
