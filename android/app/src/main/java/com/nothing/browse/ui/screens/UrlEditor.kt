@@ -85,8 +85,8 @@ fun UrlEditor(tab: Tab?) {
     val suggestions = remember(q) {
         buildList {
             if (q.isNotBlank()) add(Suggestion(NbIcons.Search, q, "Rechercher avec ${engine.name}", q, false))
-            app.bookmarks.search(q).forEach { add(Suggestion(NbIcons.Bookmark, it.title.ifBlank { it.url }, it.url, it.url, true)) }
-            app.history.search(q, 10).forEach { h ->
+            app.activeBookmarks.search(q).forEach { add(Suggestion(NbIcons.Bookmark, it.title.ifBlank { it.url }, it.url, it.url, true)) }
+            app.activeHistory.search(q, 10).forEach { h ->
                 if (none { it.value == h.url }) add(Suggestion(NbIcons.History, h.title.ifBlank { h.url }, h.url, h.url, true))
             }
         }

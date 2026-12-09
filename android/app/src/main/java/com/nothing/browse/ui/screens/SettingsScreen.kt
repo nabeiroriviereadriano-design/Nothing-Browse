@@ -104,6 +104,18 @@ fun SettingsScreen() {
             }
             item { ToggleRow("Bloquer les captures en privé", "Écran masqué dans les applis récentes", s.securePrivate) { v -> p.update { it.copy(securePrivate = v) } } }
             item { SettingRow("Effacer les données de navigation", "Cookies, cache, historique…", NbIcons.Trash) { clearDialog = true } }
+            if (!app.vault.hideEntry || app.tabs.secretMode) item {
+                SettingRow(
+                    "Espace secret",
+                    if (app.vault.configured) "Verrouillé par " + (if (app.vault.lockType == com.nothing.browse.data.LockType.PIN) "code" else "mot de passe") +
+                        (if (app.vault.biometric) " + empreinte" else "")
+                    else "Navigateur séparé, protégé par code ou empreinte",
+                    NbIcons.Vault,
+                ) {
+                    if (app.tabs.secretMode) app.vault.showSettings = true else SecretActions.requestEnter()
+                    Nav.screen = Screen.BROWSER
+                }
+            }
 
             item { SectionLabel("Téléchargement des vidéos") }
             item {

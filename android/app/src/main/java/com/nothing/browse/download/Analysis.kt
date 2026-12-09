@@ -38,6 +38,8 @@ class Analysis(
     val private: Boolean,
     media: List<DetectedMedia>,
     focusUrl: String? = null,
+    val secret: Boolean = false,
+    val cookieStore: String? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val sources = mutableStateListOf<SourceState>()
@@ -71,7 +73,7 @@ class Analysis(
     fun start() {
         if (sources.isEmpty()) { finished = true; return }
         scope.launch {
-            cookieFile = CookieFile.create(app, cookieUrls, private)
+            cookieFile = CookieFile.create(app, cookieUrls, private, cookieStore)
             val gate = Semaphore(3)
             sources.map { s ->
                 async {
@@ -106,6 +108,8 @@ class Analysis(
             pageUrl,
             private,
             cookieUrls,
+            secret,
+            cookieStore,
         )
     }
 

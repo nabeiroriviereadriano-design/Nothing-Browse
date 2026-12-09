@@ -22,6 +22,8 @@ private class JsonFile(val file: File) {
 
     fun read(): JSONArray? = runCatching { JSONArray(file.readText()) }.getOrNull()
 
+    fun cancel() { pending?.cancel() }
+
     fun saveLater(produce: () -> JSONArray) {
         val data = produce() // instantané pris sur le thread principal
         pending?.cancel()
@@ -34,8 +36,9 @@ private class JsonFile(val file: File) {
     }
 }
 
-class HistoryStore(context: Context) {
-    private val json = JsonFile(File(context.filesDir, "history.json"))
+class HistoryStore(context: Context, fileName: String = "history.json") {
+    private val file = File(context.filesDir, fileName)
+    private val json = JsonFile(file)
     val items = mutableStateListOf<HistoryEntry>()
 
     init {
@@ -64,6 +67,7 @@ class HistoryStore(context: Context) {
     }
 
     fun remove(e: HistoryEntry) { items.remove(e); persist() }
+    fun wipe() { items.clear(); json.cancel(); file.delete() }
     fun clear() { items.clear(); persist() }
 
     fun search(q: String, limit: Int = 8): List<HistoryEntry> {
@@ -79,8 +83,9 @@ class HistoryStore(context: Context) {
     companion object { const val MAX = 3000 }
 }
 
-class BookmarkStore(context: Context) {
-    private val json = JsonFile(File(context.filesDir, "bookmarks.json"))
+class BookmarkStore(context: Context, fileName: String = "bookmarks.json") {
+    private val file = File(context.filesDir, fileName)
+    private val json = JsonFile(file)
     val items = mutableStateListOf<Bookmark>()
 
     init {
@@ -118,6 +123,7 @@ class BookmarkStore(context: Context) {
     }
 
     fun remove(b: Bookmark) { items.remove(b); persist() }
+    fun wipe() { items.clear(); json.cancel(); file.delete() }
 
     fun search(q: String, limit: Int = 5): List<Bookmark> {
         if (q.isBlank()) return emptyList()

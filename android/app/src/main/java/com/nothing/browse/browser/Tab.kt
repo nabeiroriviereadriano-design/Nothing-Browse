@@ -22,7 +22,7 @@ data class DetectedMedia(
     val time: Long,
 )
 
-class Tab(val id: Long, val private: Boolean, initialUrl: String) {
+class Tab(val id: Long, val private: Boolean, initialUrl: String, val secret: Boolean = false) {
     var session by mutableStateOf<GeckoSession?>(null)
     var url by mutableStateOf(initialUrl)
     var title by mutableStateOf("")
@@ -42,6 +42,8 @@ class Tab(val id: Long, val private: Boolean, initialUrl: String) {
     var lastUsed = System.currentTimeMillis()
     /** Historique de navigation sérialisé par GeckoView (restauration après redémarrage). */
     var sessionState: String? = null
+    /** Magasin de cookies de l'onglet vu par les extensions (conteneur de l'espace secret). */
+    var cookieStore: String? = null
 
     val media = mutableStateListOf<DetectedMedia>()
     /** Boutons d'extensions propres à cet onglet (badges uBlock, etc.). */

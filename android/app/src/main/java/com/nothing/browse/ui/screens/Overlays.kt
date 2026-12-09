@@ -116,12 +116,12 @@ fun ContextMenuHost() {
             }
             if (link != null) {
                 CtxRow(NbIcons.Plus, "Ouvrir dans un nouvel onglet") { close(); tm.newTab(link, private = data.private, select = false, parent = parent); app.prompts.toast("Ouvert en arrière-plan") }
-                CtxRow(NbIcons.Private, "Ouvrir dans un onglet privé") { close(); tm.newTab(link, private = true) }
+                if (!data.secret) CtxRow(NbIcons.Private, "Ouvrir dans un onglet privé") { close(); tm.newTab(link, private = true) }
                 CtxRow(NbIcons.Video, "Télécharger la vidéo de ce lien") {
                     close()
                     Nav.openDownloadForUrl(link, data.private)
                 }
-                CtxRow(NbIcons.Download, "Télécharger le fichier du lien") { close(); app.downloads.downloadLink(link, data.pageUrl, data.private) }
+                CtxRow(NbIcons.Download, "Télécharger le fichier du lien") { close(); app.downloads.downloadLink(link, data.pageUrl, data.private, data.secret) }
                 CtxRow(NbIcons.Copy, "Copier le lien") { close(); copy(link) }
                 CtxRow(NbIcons.Share, "Partager le lien") {
                     close()
@@ -131,7 +131,7 @@ fun ContextMenuHost() {
             if (src != null && src.startsWith("http")) {
                 if (data.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE) {
                     CtxRow(NbIcons.OpenNew, "Ouvrir l'image") { close(); tm.newTab(src, private = data.private, parent = parent) }
-                    CtxRow(NbIcons.Download, "Télécharger l'image") { close(); app.downloads.downloadLink(src, data.pageUrl, data.private) }
+                    CtxRow(NbIcons.Download, "Télécharger l'image") { close(); app.downloads.downloadLink(src, data.pageUrl, data.private, data.secret) }
                 }
                 CtxRow(NbIcons.Copy, if (isVideo) "Copier l'adresse de la vidéo" else "Copier l'adresse de l'image") { close(); copy(src) }
             }

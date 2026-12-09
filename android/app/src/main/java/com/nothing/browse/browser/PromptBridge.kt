@@ -75,6 +75,7 @@ sealed class UiPrompt {
 data class ContextMenuData(
     val tabId: Long,
     val private: Boolean,
+    val secret: Boolean,
     val pageUrl: String,
     val linkUrl: String?,
     val linkText: String?,

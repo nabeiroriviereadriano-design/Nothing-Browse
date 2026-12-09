@@ -11,6 +11,7 @@ import com.nothing.browse.browser.TabManager
 import com.nothing.browse.data.BookmarkStore
 import com.nothing.browse.data.HistoryStore
 import com.nothing.browse.data.Prefs
+import com.nothing.browse.data.SecretVault
 import com.nothing.browse.download.DownloadManager
 import com.nothing.browse.download.Ytdlp
 import com.nothing.browse.update.Updater
@@ -29,6 +30,9 @@ class NothingBrowseApp : Application() {
     lateinit var runtime: GeckoRuntime
     lateinit var history: HistoryStore
     lateinit var bookmarks: BookmarkStore
+    lateinit var secretHistory: HistoryStore
+    lateinit var secretBookmarks: BookmarkStore
+    lateinit var vault: SecretVault
     lateinit var prompts: PromptBridge
     lateinit var extensions: ExtensionManager
     lateinit var tabs: TabManager
@@ -46,6 +50,9 @@ class NothingBrowseApp : Application() {
         prefs = Prefs(this)
         history = HistoryStore(this)
         bookmarks = BookmarkStore(this)
+        secretHistory = HistoryStore(this, "secret-history.json")
+        secretBookmarks = BookmarkStore(this, "secret-bookmarks.json")
+        vault = SecretVault(this)
         prompts = PromptBridge()
         createChannels()
 
@@ -60,6 +67,12 @@ class NothingBrowseApp : Application() {
         tabs.restore()
         ytdlp.start()
     }
+
+    fun historyFor(secret: Boolean) = if (secret) secretHistory else history
+    fun bookmarksFor(secret: Boolean) = if (secret) secretBookmarks else bookmarks
+    /** Historique / favoris de l'espace affiché. */
+    val activeHistory get() = historyFor(tabs.secretMode)
+    val activeBookmarks get() = bookmarksFor(tabs.secretMode)
 
     private fun runtimeSettings(): GeckoRuntimeSettings {
         val s = prefs.settings.value

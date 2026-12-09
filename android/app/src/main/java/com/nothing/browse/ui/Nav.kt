@@ -28,7 +28,7 @@ object Nav {
     fun openDownload(tab: Tab, focusUrl: String? = null) {
         menuOpen = false
         analysis?.dispose()
-        val a = Analysis(app, tab.url, tab.title, tab.private, tab.media.toList(), focusUrl)
+        val a = Analysis(app, tab.url, tab.title, tab.private, tab.media.toList(), focusUrl, tab.secret, tab.cookieStore)
         analysis = a
         a.start()
     }
@@ -37,7 +37,7 @@ object Nav {
     fun openDownloadForUrl(url: String, private: Boolean) {
         menuOpen = false
         analysis?.dispose()
-        val a = Analysis(app, url, "", private, emptyList())
+        val a = Analysis(app, url, "", private, emptyList(), secret = app.tabs.secretMode, cookieStore = app.tabs.current?.cookieStore)
         analysis = a
         a.start()
     }

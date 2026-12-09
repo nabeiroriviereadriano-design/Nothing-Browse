@@ -95,7 +95,7 @@ object SessionDelegates {
         session.contentDelegate = object : ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 tab.title = title.orEmpty()
-                if (!tab.private && !title.isNullOrBlank()) app.history.updateTitle(tab.url, title)
+                if (!tab.private && !title.isNullOrBlank()) app.historyFor(tab.secret).updateTitle(tab.url, title)
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
@@ -108,6 +108,7 @@ object SessionDelegates {
                 app.prompts.contextMenu = ContextMenuData(
                     tabId = tab.id,
                     private = tab.private,
+                    secret = tab.secret,
                     pageUrl = tab.url,
                     linkUrl = element.linkUri,
                     linkText = element.linkText,
@@ -134,12 +135,12 @@ object SessionDelegates {
                 val skip = HistoryDelegate.VISIT_REDIRECT_SOURCE or HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT or
                     HistoryDelegate.VISIT_UNRECOVERABLE_ERROR
                 if (!top || flags and skip != 0) return GeckoResult.fromValue(false)
-                app.history.add(url, tab.title.takeIf { tab.url == url })
+                app.historyFor(tab.secret).add(url, tab.title.takeIf { tab.url == url })
                 return GeckoResult.fromValue(true)
             }
 
             override fun getVisited(session: GeckoSession, urls: Array<String>): GeckoResult<BooleanArray>? {
-                val seen = app.history.items.mapTo(HashSet()) { it.url }
+                val seen = app.historyFor(tab.secret).items.mapTo(HashSet()) { it.url }
                 return GeckoResult.fromValue(BooleanArray(urls.size) { urls[it] in seen })
             }
         }

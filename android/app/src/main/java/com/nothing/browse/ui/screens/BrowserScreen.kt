@@ -160,7 +160,8 @@ private fun Toolbar(tab: Tab?) {
                 }
             }
             // Compteur d'onglets (appui long : nouvel onglet)
-            val count = tm.tabs.count { it.private == (tab?.private == true) }
+            val count = tm.visible(tab?.private == true).size
+            val red = tab?.private == true || tm.secretMode
             Box(
                 Modifier
                     .size(44.dp)
@@ -168,7 +169,7 @@ private fun Toolbar(tab: Tab?) {
                     .combinedClickable(
                         onClick = {
                             BrowserView.captureCurrent()
-                            Nav.tabsPrivate = tab?.private == true
+                            Nav.tabsPrivate = tab?.private == true && !tm.secretMode
                             Nav.open(Screen.TABS)
                         },
                         onLongClick = { tm.newTab(private = tab?.private == true); Nav.editingUrl = true },
@@ -176,7 +177,7 @@ private fun Toolbar(tab: Tab?) {
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(22.dp).border(1.6.dp, if (tab?.private == true) c.accent else c.text, RoundedCornerShape(6.dp)),
+                    Modifier.size(22.dp).border(1.6.dp, if (red) c.accent else c.text, RoundedCornerShape(6.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -203,19 +204,20 @@ private fun AddressPill(tab: Tab?, modifier: Modifier) {
             .height(44.dp)
             .clip(RoundedCornerShape(50))
             .background(c.surface)
-            .border(1.dp, if (tab?.private == true) c.accent.copy(alpha = 0.6f) else c.line, RoundedCornerShape(50))
+            .border(1.dp, if (tab?.private == true || tab?.secret == true) c.accent.copy(alpha = 0.6f) else c.line, RoundedCornerShape(50))
             .clickable { Nav.editingUrl = true }
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val icon = when {
+            tab?.secret == true -> NbIcons.Vault
             tab?.private == true -> NbIcons.Private
             tab == null || tab.showHome -> NbIcons.Search
             tab.url.startsWith("https") && tab.secure -> NbIcons.Lock
             tab.url.startsWith("http:") -> NbIcons.Unlock
             else -> NbIcons.Globe
         }
-        Icon(icon, null, tint = if (tab?.url?.startsWith("http:") == true) c.accent else c.textDim, modifier = Modifier.size(16.dp))
+        Icon(icon, null, tint = if (tab?.url?.startsWith("http:") == true || tab?.secret == true) c.accent else c.textDim, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         Text(
             text,
@@ -305,7 +307,9 @@ fun HomeScreen(tab: Tab?) {
     }
     val time = remember(now) { SimpleDateFormat("HH:mm", Locale.FRANCE).format(now) }
     val date = remember(now) { SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now).uppercase(Locale.FRANCE) }
-    val pinned = app.bookmarks.items.filter { it.pinned }.take(8)
+    val secret = tab?.secret ?: app.tabs.secretMode
+    val marks = app.bookmarksFor(secret)
+    val pinned = marks.items.filter { it.pinned }.take(8)
 
     Box(Modifier.fillMaxSize().background(c.bg).dotGrid(c.surfaceHigh, spacing = 14.dp, radius = 0.9.dp)) {
         Column(
@@ -313,10 +317,28 @@ fun HomeScreen(tab: Tab?) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(0.7f))
-            DotMatrixText(time, c.text, dot = 9.dp)
+            // Appui long sur l'horloge : accès discret à l'espace secret.
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(
+                    onClick = {},
+                    onLongClick = { if (secret) SecretActions.leave() else SecretActions.requestEnter() },
+                ).padding(6.dp)
+            ) { DotMatrixText(time, c.text, dot = 9.dp) }
             Spacer(Modifier.height(12.dp))
             Text(date, color = c.textDim, style = MaterialTheme.typography.labelSmall)
-            if (private) {
+            if (secret) {
+                Spacer(Modifier.height(22.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(NbIcons.Vault, null, tint = c.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    DotMatrixText("SECRET", c.accent, dot = 3.dp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Espace séparé : onglets, connexions, historique et vidéos à part.",
+                    color = c.textDim, style = MaterialTheme.typography.bodySmall,
+                )
+            } else if (private) {
                 Spacer(Modifier.height(22.dp))
                 DotMatrixText("PRIVE", c.accent, dot = 3.dp)
                 Spacer(Modifier.height(8.dp))
@@ -337,7 +359,7 @@ fun HomeScreen(tab: Tab?) {
                 Text("Rechercher ou saisir une adresse", color = c.textDim, style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(Modifier.height(28.dp))
-            if (pinned.isNotEmpty() && !private) {
+            if (pinned.isNotEmpty() && (!private || secret)) {
                 pinned.chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         row.forEach { b ->
@@ -345,7 +367,7 @@ fun HomeScreen(tab: Tab?) {
                                 Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
                                     .combinedClickable(
                                         onClick = { tab?.let { app.tabs.load(it, b.url) } ?: app.tabs.newTab(b.url) },
-                                        onLongClick = { app.bookmarks.setPinned(b, false); app.prompts.toast("Retiré de l'accueil") },
+                                        onLongClick = { marks.setPinned(b, false); app.prompts.toast("Retiré de l'accueil") },
                                     )
                                     .padding(vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,

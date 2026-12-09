@@ -2,7 +2,12 @@ package com.nothing.browse
 
 import android.content.Intent
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.nothing.browse.data.LockType
 import com.nothing.browse.download.Ytdlp
+import com.nothing.browse.ui.screens.SecretActions
 import com.nothing.browse.ui.Nav
 import com.nothing.browse.ui.Screen
 import kotlinx.coroutines.launch
@@ -17,6 +22,8 @@ object TestHooks {
     private const val TAG = "NBTest"
     /** Accepte automatiquement l'installation d'extension (tests uniquement). */
     @Volatile var autoAcceptInstall = false
+    /** Autorise les captures d'écran de l'espace secret (tests uniquement). */
+    var allowScreens by mutableStateOf(false)
 
     fun handle(intent: Intent): Boolean {
         if (!BuildConfig.DEBUG) return false
@@ -35,7 +42,7 @@ object TestHooks {
                     val opt = info.options.filter { it.height != null && it.key != "best" }.minByOrNull { it.height!! }
                         ?: info.options.first()
                     Log.i(TAG, "options=${info.options.map { it.label }} -> ${opt.label}")
-                    app.downloads.enqueueMedia(info, opt, url, false, emptyList())
+                    app.downloads.enqueueMedia(info, opt, url, false, emptyList(), secret = app.tabs.secretMode)
                 } catch (e: Throwable) {
                     Log.e(TAG, "analyse impossible", e)
                     app.prompts.toast("Test : " + Ytdlp.readableError(e))
@@ -56,6 +63,24 @@ object TestHooks {
             autoAcceptInstall = true
             app.extensions.install(url)
             Nav.open(Screen.EXTENSIONS)
+            return true
+        }
+        if (intent.hasExtra("nb_test_nosecure")) { allowScreens = true; return true }
+        intent.getStringExtra("nb_test_secret_setup")?.let { pin ->
+            app.vault.setup(LockType.PIN, pin, false)
+            SecretActions.onUnlocked()
+            return true
+        }
+        intent.getStringExtra("nb_test_secret_url")?.let { url ->
+            if (app.tabs.secretMode && app.vault.unlocked) app.tabs.newTab(url, secret = true)
+            return true
+        }
+        if (intent.hasExtra("nb_test_secret_lock")) { SecretActions.lockNow(); return true }
+        if (intent.hasExtra("nb_test_secret_leave")) { SecretActions.leave(); return true }
+        intent.getStringExtra("nb_test_secret_unlock")?.let { pin ->
+            val ok = app.vault.check(pin)
+            Log.i(TAG, "unlock $pin -> $ok (fails=${app.vault.failures()})")
+            if (ok) SecretActions.onUnlocked()
             return true
         }
         if (intent.hasExtra("nb_test_menu")) {

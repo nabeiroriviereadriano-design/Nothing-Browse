@@ -10,9 +10,9 @@ import java.io.File
  * Fichier temporaire, supprimé après usage.
  */
 object CookieFile {
-    suspend fun create(app: NothingBrowseApp, urls: List<String>, private: Boolean): File? {
+    suspend fun create(app: NothingBrowseApp, urls: List<String>, private: Boolean, storeId: String? = null): File? {
         if (!app.prefs.settings.value.useBrowserCookies) return null
-        val list = app.extensions.cookies(urls.distinct().filter { it.startsWith("http") }, private) ?: return null
+        val list = app.extensions.cookies(urls.distinct().filter { it.startsWith("http") }, private, storeId) ?: return null
         if (list.length() == 0) return null
         val dir = File(app.cacheDir, "cookies").apply { mkdirs() }
         val f = File(dir, "c-${System.nanoTime()}.txt")

@@ -71,7 +71,10 @@ browser.tabs.onRemoved.addListener((tabId) => store.delete(tabId));
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === 'hello' && sender.tab) {
     const items = store.get(sender.tab.id);
-    return Promise.resolve(items ? [...items.values()] : []);
+    return Promise.resolve({
+      items: items ? [...items.values()] : [],
+      storeId: sender.tab.cookieStoreId || null,
+    });
   }
   return undefined;
 });
@@ -101,8 +104,8 @@ async function onAppMessage(msg) {
   const out = [];
   const seen = new Set();
   try {
-    let storeId;
-    if (msg.private) {
+    let storeId = msg.storeId || undefined;
+    if (!storeId && msg.private) {
       const stores = await browser.cookies.getAllCookieStores();
       const p = stores.find((s) => s.incognito);
       storeId = p ? p.id : undefined;

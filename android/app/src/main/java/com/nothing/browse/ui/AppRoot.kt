@@ -29,6 +29,10 @@ import com.nothing.browse.ui.screens.ExtensionsScreen
 import com.nothing.browse.ui.screens.HistoryScreen
 import com.nothing.browse.ui.screens.MenuSheet
 import com.nothing.browse.ui.screens.PromptHost
+import com.nothing.browse.ui.screens.SecretActions
+import com.nothing.browse.ui.screens.SecretLockScreen
+import com.nothing.browse.ui.screens.SecretSettingsSheet
+import com.nothing.browse.ui.screens.SecretSetupScreen
 import com.nothing.browse.ui.screens.SettingsScreen
 import com.nothing.browse.ui.screens.TabsScreen
 import com.nothing.browse.ui.screens.UpdateDialog
@@ -66,19 +70,31 @@ fun AppRoot() {
             }
         }
 
-        if (Nav.menuOpen) MenuSheet(tm.current)
-        Nav.analysis?.let { DownloadSheet(it) }
-        ContextMenuHost()
-        ExtensionPopupHost()
-        PromptHost()
+        val vault = app.vault
+        val locked = vault.showLock || (tm.secretMode && !vault.unlocked)
+        // Rien de l'espace secret ne doit apparaître par-dessus l'écran de verrouillage.
+        if (!locked && !vault.showSetup) {
+            if (Nav.menuOpen) MenuSheet(tm.current)
+            Nav.analysis?.let { DownloadSheet(it) }
+            ContextMenuHost()
+            ExtensionPopupHost()
+            PromptHost()
+            if (vault.showSettings && tm.secretMode) SecretSettingsSheet()
+        }
         UpdateDialog()
+        if (vault.showSetup) SecretSetupScreen()
+        else if (locked) SecretLockScreen()
 
         ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
     }
 
     BackHandler {
         val tab = tm.current
+        val vault = app.vault
         when {
+            vault.showSetup -> vault.showSetup = false
+            vault.showLock && !tm.secretMode -> SecretActions.cancelLock()
+            tm.secretMode && !vault.unlocked -> activity?.moveTaskToBack(true)
             app.prompts.contextMenu != null -> app.prompts.contextMenu = null
             Nav.analysis != null -> Nav.closeDownload()
             Nav.menuOpen -> Nav.menuOpen = false

@@ -71,7 +71,7 @@ class DownloadService : Service() {
         val pct = if (running.isEmpty()) 0 else running.map { it.progress }.average().toInt().coerceIn(0, 100)
         val title = when (active.size) {
             0 -> "Téléchargements terminés"
-            1 -> if (active[0].private) "Téléchargement (onglet privé)" else active[0].title
+            1 -> if (active[0].secret) "Téléchargement en cours" else if (active[0].private) "Téléchargement (onglet privé)" else active[0].title
             else -> "${active.size} téléchargements en cours"
         }
         val text = running.firstOrNull()?.let { j ->

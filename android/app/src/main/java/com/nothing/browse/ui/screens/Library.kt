@@ -67,7 +67,7 @@ fun BookmarksScreen() {
     var rename by remember { mutableStateOf<Bookmark?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Favoris", onBack = { Nav.screen = Screen.BROWSER })
-        val marks = app.bookmarks.items
+        val marks = app.activeBookmarks.items
         if (marks.isEmpty()) EmptyState("VIDE", "Ajoutez une page avec ☆ dans le menu.")
         else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
             items(marks, key = { it.url }) { b ->
@@ -83,9 +83,9 @@ fun BookmarksScreen() {
                 HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 8.dp))
                 SheetRow(NbIcons.Plus, "Ouvrir dans un nouvel onglet") { menu = null; app.tabs.newTab(b.url); Nav.screen = Screen.BROWSER }
                 SheetRow(NbIcons.Private, "Ouvrir en onglet privé") { menu = null; app.tabs.newTab(b.url, private = true); Nav.screen = Screen.BROWSER }
-                SheetRow(NbIcons.Home, if (b.pinned) "Retirer de l'accueil" else "Épingler à l'accueil") { menu = null; app.bookmarks.setPinned(b, !b.pinned) }
+                SheetRow(NbIcons.Home, if (b.pinned) "Retirer de l'accueil" else "Épingler à l'accueil") { menu = null; app.activeBookmarks.setPinned(b, !b.pinned) }
                 SheetRow(NbIcons.Edit, "Renommer") { menu = null; rename = b }
-                SheetRow(NbIcons.Trash, "Supprimer", danger = true) { menu = null; app.bookmarks.remove(b) }
+                SheetRow(NbIcons.Trash, "Supprimer", danger = true) { menu = null; app.activeBookmarks.remove(b) }
             }
         }
     }
@@ -93,7 +93,7 @@ fun BookmarksScreen() {
         var text by remember(b.url) { mutableStateOf(b.title) }
         NbDialog(
             "Renommer", "",
-            confirm = "OK" to { app.bookmarks.rename(b, text.ifBlank { b.title }); rename = null },
+            confirm = "OK" to { app.activeBookmarks.rename(b, text.ifBlank { b.title }); rename = null },
             dismiss = "Annuler" to { rename = null },
             onDismiss = { rename = null },
         ) { NbField(text, { text = it }, "Nom") }
@@ -107,7 +107,7 @@ fun HistoryScreen() {
     var confirmClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Historique", onBack = { Nav.screen = Screen.BROWSER }) {
-            if (app.history.items.isNotEmpty()) NbIconButton(NbIcons.Trash, "Effacer l'historique", tint = c.textDim) { confirmClear = true }
+            if (app.activeHistory.items.isNotEmpty()) NbIconButton(NbIcons.Trash, "Effacer l'historique", tint = c.textDim) { confirmClear = true }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(44.dp).clip(RoundedCornerShape(50))
@@ -121,8 +121,8 @@ fun HistoryScreen() {
                 decorationBox = { inner -> if (query.isEmpty()) Text("Rechercher dans l'historique", color = c.textFaint, fontSize = 15.sp); inner() },
             )
         }
-        val all = app.history.items
-        val list = if (query.isBlank()) all.take(600) else app.history.search(query, 300)
+        val all = app.activeHistory.items
+        val list = if (query.isBlank()) all.take(600) else app.activeHistory.search(query, 300)
         if (list.isEmpty()) EmptyState("VIDE", if (query.isBlank()) "Aucune page visitée." else "Aucun résultat.")
         else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
             var lastDay = ""
@@ -138,7 +138,7 @@ fun HistoryScreen() {
     }
     if (confirmClear) NbDialog(
         "Effacer l'historique ?", "Toutes les pages visitées seront retirées de la liste.",
-        confirm = "Effacer" to { app.history.clear(); confirmClear = false },
+        confirm = "Effacer" to { app.activeHistory.clear(); confirmClear = false },
         dismiss = "Annuler" to { confirmClear = false },
         destructive = true,
         onDismiss = { confirmClear = false },
@@ -152,7 +152,7 @@ private fun HistoryRow(h: HistoryEntry) {
         Column(Modifier.weight(1f)) {
             LinkRow(h.title.ifBlank { h.url }, h.url, pinned = false, onClick = { openUrl(h.url) }, onLong = {})
         }
-        NbIconButton(NbIcons.Close, "Retirer", size = 40.dp, tint = c.textFaint) { app.history.remove(h) }
+        NbIconButton(NbIcons.Close, "Retirer", size = 40.dp, tint = c.textFaint) { app.activeHistory.remove(h) }
         Spacer(Modifier.width(8.dp))
     }
 }

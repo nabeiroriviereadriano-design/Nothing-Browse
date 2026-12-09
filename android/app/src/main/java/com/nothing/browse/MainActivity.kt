@@ -6,7 +6,7 @@ import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +28,7 @@ import com.nothing.browse.ui.Screen
 import com.nothing.browse.ui.theme.NothingTheme
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var pendingFiles: ((List<Uri>?) -> Unit)? = null
     private val pickOne = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -50,10 +50,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val s by app.prefs.settings.collectAsState()
             val tab = app.tabs.current
-            val private = tab?.private == true
-            // Captures d'écran bloquées dans les onglets privés (réglable).
-            LaunchedEffect(private, s.securePrivate) {
-                if (private && s.securePrivate) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            val secret = app.tabs.secretMode || app.vault.showLock || app.vault.showSetup
+            val private = tab?.private == true || secret
+            // Captures d'écran bloquées dans l'espace secret (toujours) et les onglets privés (réglable).
+            LaunchedEffect(private, secret, s.securePrivate, TestHooks.allowScreens) {
+                val allow = BuildConfig.DEBUG && TestHooks.allowScreens
+                if (!allow && (secret || (private && s.securePrivate))) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
             // Icônes de la barre d'état lisibles sur fond noir comme sur fond clair.
@@ -117,6 +119,10 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         if (TestHooks.handle(intent)) { setIntent(Intent(this, MainActivity::class.java)); return }
         val tabs = app.tabs
+        // Un lien venant d'une autre appli ne doit jamais s'ouvrir dans l'espace secret.
+        if (tabs.secretMode && intent.action in setOf(Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_WEB_SEARCH)) {
+            com.nothing.browse.ui.screens.SecretActions.leave()
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString ?: return
@@ -139,10 +145,22 @@ class MainActivity : ComponentActivity() {
         setIntent(Intent(this, MainActivity::class.java))
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Délai de verrouillage automatique dépassé pendant l'absence.
+        if (app.vault.onForeground()) app.tabs.onSecretLocked()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.vault.onBackground()
+        if (!app.vault.unlocked) app.tabs.onSecretLocked()
+    }
+
     override fun onResume() {
         super.onResume()
         bindBridge()
-        app.tabs.current?.session?.setActive(true)
+        if (!(app.tabs.secretMode && !app.vault.unlocked)) app.tabs.current?.session?.setActive(true)
     }
 
     override fun onPause() {

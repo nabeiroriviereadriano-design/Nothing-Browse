@@ -75,10 +75,10 @@ object MediaExporter {
 
     fun finish(ctx: Context, t: Target, mime: String) {
         runCatching { t.out.close() }
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (t.file == null && Build.VERSION.SDK_INT >= 29) {
             val v = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             ctx.contentResolver.update(t.uri, v, null, null)
-        } else if (t.file != null) {
+        } else if (t.file != null && !t.file.path.startsWith(ctx.filesDir.path)) {
             MediaScannerConnection.scanFile(ctx, arrayOf(t.file.absolutePath), arrayOf(mime), null)
         }
     }
@@ -86,6 +86,31 @@ object MediaExporter {
     fun abort(ctx: Context, t: Target) {
         runCatching { t.out.close() }
         runCatching { if (t.file != null) t.file.delete() else ctx.contentResolver.delete(t.uri, null, null) }
+    }
+
+    /** Espace secret : fichier dans le dossier privé de l'appli (invisible pour la galerie). */
+    fun createPrivate(ctx: Context, displayName: String, dir: File): Target {
+        val f = uniqueFile(dir, sanitize(displayName))
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        return Target(uri, f.outputStream(), f, f.name)
+    }
+
+    fun exportPrivate(ctx: Context, src: File, dir: File): Pair<Uri, String> {
+        val f = uniqueFile(dir, sanitize(src.name))
+        if (!src.renameTo(f)) { src.copyTo(f, overwrite = true); src.delete() }
+        return FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) to f.name
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        dir.mkdirs()
+        var f = File(dir, name)
+        var n = 1
+        while (f.exists()) {
+            val base = name.substringBeforeLast('.')
+            val ext = name.substringAfterLast('.', "")
+            f = File(dir, if (ext.isEmpty()) "$base ($n)" else "$base ($n).$ext"); n++
+        }
+        return f
     }
 
     /** Copie un fichier terminé vers le dossier public ; renvoie son Uri. */

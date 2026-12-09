@@ -77,5 +77,17 @@ object NbIcons {
     val Info by lazy { stroke("info", circle(12f, 12f, 8.5f) + "M12,11 L12,16.5 M12,7.6 L12,7.7", 1.8f) }
     val Update by lazy { stroke("update", "M12,20 L12,8 M7,12.5 L12,7.5 L17,12.5 M5,4.5 L19,4.5") }
     val Text by lazy { stroke("text", "M5,6 L19,6 M12,6 L12,19 M9,19 L15,19") }
+    val Vault by lazy {
+        stroke("vault", "M5,4 L19,4 L19,18 L5,18 Z M7,18 L7,20 M17,18 L17,20 " + circle(12f, 11f, 3.2f) + "M12,11 L14.2,8.8")
+    }
+    val Fingerprint by lazy {
+        stroke(
+            "fingerprint",
+            "M7,6.5 A7,7 0 0,1 17,6.5 M5.2,10.5 A7,7 0 0,1 18.8,10.5 M8,19 C7,16.5 7,14.5 7.6,12.8 A4.5,4.5 0 0,1 16.4,12.8 " +
+                "C17,14.5 16.8,16.8 16,19 M10.5,20 C9.8,17.8 9.6,15.6 10.3,13.9 A1.8,1.8 0 0,1 13.7,13.9 C14.3,15.6 14,18 13.3,20.5",
+        )
+    }
+    val Backspace by lazy { stroke("backspace", "M8,6 L20,6 L20,18 L8,18 L3,12 Z M11,9.5 L16,14.5 M16,9.5 L11,14.5") }
+    val Exit by lazy { stroke("exit", "M10,5 L5,5 L5,19 L10,19 M14,8 L18,12 L14,16 M18,12 L9,12") }
     val Grid by lazy { stroke("grid", "M5,5 L10.5,5 L10.5,10.5 L5,10.5 Z M13.5,5 L19,5 L19,10.5 L13.5,10.5 Z M5,13.5 L10.5,13.5 L10.5,19 L5,19 Z M13.5,13.5 L19,13.5 L19,19 L13.5,19 Z") }
 }

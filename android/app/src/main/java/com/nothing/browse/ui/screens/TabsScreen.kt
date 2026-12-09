@@ -50,14 +50,19 @@ import com.nothing.browse.ui.theme.Nb
 fun TabsScreen() {
     val c = Nb.c
     val tm = app.tabs
-    val private = Nav.tabsPrivate
-    val list = tm.tabs.filter { it.private == private }
+    val secret = tm.secretMode
+    val private = Nav.tabsPrivate && !secret
+    val list = tm.visible(private)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             NbIconButton(NbIcons.Back, "Retour") { Nav.screen = Screen.BROWSER }
-            Segment("Onglets ${tm.tabs.count { !it.private }}", !private) { Nav.tabsPrivate = false }
-            Spacer(Modifier.width(8.dp))
-            Segment("Privé ${tm.tabs.count { it.private }}", private, accent = true) { Nav.tabsPrivate = true }
+            if (secret) {
+                Segment("Espace secret ${list.size}", true, accent = true) {}
+            } else {
+                Segment("Onglets ${tm.visible(false).size}", !private) { Nav.tabsPrivate = false }
+                Spacer(Modifier.width(8.dp))
+                Segment("Privé ${tm.visible(true).size}", private, accent = true) { Nav.tabsPrivate = true }
+            }
             Spacer(Modifier.weight(1f))
             if (list.isNotEmpty()) NbIconButton(NbIcons.Trash, "Tout fermer", tint = c.textDim) {
                 tm.closeAll(private)

@@ -193,13 +193,14 @@ class ExtensionManager(private val app: NothingBrowseApp) {
 
     // ---- Cookies du navigateur pour yt-dlp (via l'extension intégrée) ----
 
-    suspend fun cookies(urls: List<String>, private: Boolean): JSONArray? = withContext(Dispatchers.Main) {
+    suspend fun cookies(urls: List<String>, private: Boolean, storeId: String? = null): JSONArray? = withContext(Dispatchers.Main) {
         val port = bgPort ?: return@withContext null
         val id = ++seq
         val d = CompletableDeferred<JSONArray>()
         pending[id] = d
         port.postMessage(
             JSONObject().put("type", "cookies").put("id", id).put("urls", JSONArray(urls)).put("private", private)
+                .put("storeId", storeId ?: JSONObject.NULL)
         )
         val res = withTimeoutOrNull(3000) { d.await() }
         pending.remove(id)
@@ -234,6 +235,7 @@ class ExtensionManager(private val app: NothingBrowseApp) {
             when (o.optString("type")) {
                 "media" -> addMedia(tab, o)
                 "navigated" -> if (pageKey(o.optString("url")) != pageKey(tab.url)) tab.media.clear()
+                "context" -> tab.cookieStore = o.optString("storeId").ifBlank { null }
             }
             return null
         }

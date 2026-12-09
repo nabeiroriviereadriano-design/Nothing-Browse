@@ -16,7 +16,12 @@
   });
 
   browser.runtime.sendMessage({ type: 'hello' })
-    .then((list) => (list || []).forEach(send))
+    .then((res) => {
+      if (!res) return;
+      // Conteneur de cookies de l'onglet (espace secret) : utile pour yt-dlp.
+      if (res.storeId) browser.runtime.sendNativeMessage('browser', { type: 'context', storeId: res.storeId }).catch(() => {});
+      (res.items || []).forEach(send);
+    })
     .catch(() => {});
 
   // Vidéos directes dans la page (src http/https ; les « blob: » sont repérés côté réseau).

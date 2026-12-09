@@ -63,11 +63,12 @@ fun MenuSheet(tab: Tab?) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QuickAction(NbIcons.Forward, "Suivant", enabled = tab?.canGoForward == true) { tab?.session?.goForward(); Nav.menuOpen = false }
                 QuickAction(NbIcons.Reload, "Recharger", enabled = web) { tab?.session?.reload(); Nav.menuOpen = false }
-                val marked = tab != null && app.bookmarks.isBookmarked(tab.url)
+                val marks = app.bookmarksFor(tab?.secret ?: tm.secretMode)
+                val marked = tab != null && marks.isBookmarked(tab.url)
                 QuickAction(if (marked) NbIcons.BookmarkOn else NbIcons.Bookmark, if (marked) "Favori" else "Ajouter", enabled = web, accent = marked) {
                     tab?.let {
-                        app.bookmarks.toggle(it.url, it.title)
-                        app.prompts.toast(if (app.bookmarks.isBookmarked(it.url)) "Ajouté aux favoris" else "Retiré des favoris")
+                        marks.toggle(it.url, it.title)
+                        app.prompts.toast(if (marks.isBookmarked(it.url)) "Ajouté aux favoris" else "Retiré des favoris")
                     }
                 }
                 QuickAction(NbIcons.Share, "Partager", enabled = web) {
@@ -125,11 +126,22 @@ fun MenuSheet(tab: Tab?) {
                 HorizontalDivider(color = c.line, modifier = Modifier.padding(top = 8.dp))
             }
 
+            if (tm.secretMode) {
+                MenuRow(NbIcons.Lock, "Verrouiller l'espace secret") { SecretActions.lockNow() }
+                MenuRow(NbIcons.Exit, "Quitter l'espace secret") { SecretActions.leave() }
+                MenuRow(NbIcons.Vault, "Réglages de l'espace secret") { Nav.menuOpen = false; app.vault.showSettings = true }
+                HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 4.dp))
+            }
             MenuRow(NbIcons.Plus, "Nouvel onglet") { Nav.menuOpen = false; tm.newTab(); Nav.editingUrl = true }
-            MenuRow(NbIcons.Private, "Nouvel onglet privé") { Nav.menuOpen = false; tm.newTab(private = true); Nav.editingUrl = true }
+            if (!tm.secretMode) {
+                MenuRow(NbIcons.Private, "Nouvel onglet privé") { Nav.menuOpen = false; tm.newTab(private = true); Nav.editingUrl = true }
+                if (!app.vault.hideEntry) MenuRow(NbIcons.Vault, "Espace secret", if (app.vault.configured) null else "nouveau") {
+                    SecretActions.requestEnter()
+                }
+            }
             MenuRow(NbIcons.Bookmark, "Favoris") { Nav.open(Screen.BOOKMARKS) }
             MenuRow(NbIcons.History, "Historique") { Nav.open(Screen.HISTORY) }
-            val active = app.downloads.jobs.count { it.active }
+            val active = app.downloads.jobs.count { it.active && it.secret == tm.secretMode }
             MenuRow(NbIcons.Download, "Téléchargements", if (active > 0) "$active en cours" else null) { Nav.open(Screen.DOWNLOADS) }
             MenuRow(NbIcons.Extension, "Extensions") { Nav.open(Screen.EXTENSIONS) }
             if (web) {
@@ -139,9 +151,10 @@ fun MenuSheet(tab: Tab?) {
                 }
                 MenuRow(NbIcons.Home, "Ajouter à l'accueil") {
                     Nav.menuOpen = false
-                    val existing = app.bookmarks.items.firstOrNull { it.url == tab.url }
-                    if (existing == null) app.bookmarks.toggle(tab.url, tab.title)
-                    app.bookmarks.items.firstOrNull { it.url == tab.url }?.let { app.bookmarks.setPinned(it, true) }
+                    val bm = app.bookmarksFor(tab.secret)
+                    val existing = bm.items.firstOrNull { it.url == tab.url }
+                    if (existing == null) bm.toggle(tab.url, tab.title)
+                    bm.items.firstOrNull { it.url == tab.url }?.let { bm.setPinned(it, true) }
                     app.prompts.toast("Raccourci ajouté à l'accueil")
                 }
             }

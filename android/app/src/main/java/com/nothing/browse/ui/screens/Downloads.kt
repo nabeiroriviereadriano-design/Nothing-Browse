@@ -249,12 +249,16 @@ fun DownloadsScreen() {
     var menuFor by remember { mutableStateOf<DownloadJob?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Telechargements", onBack = { Nav.screen = Screen.BROWSER }) {
-            if (dm.jobs.any { !it.active }) NbIconButton(NbIcons.Trash, "Effacer la liste", tint = c.textDim) { dm.clearFinished() }
+            if (dm.jobs.any { !it.active && it.secret == app.tabs.secretMode }) NbIconButton(NbIcons.Trash, "Effacer la liste", tint = c.textDim) {
+                dm.clearFinished(app.tabs.secretMode)
+            }
         }
-        if (dm.jobs.isEmpty()) {
-            EmptyState("RIEN ICI", "Les vidéos et fichiers téléchargés apparaîtront ici.")
+        val secret = app.tabs.secretMode
+        val list = dm.jobs.filter { it.secret == secret }
+        if (list.isEmpty()) {
+            EmptyState("RIEN ICI", if (secret) "Les vidéos de l'espace secret restent ici, hors de la galerie." else "Les vidéos et fichiers téléchargés apparaîtront ici.")
         } else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
-            items(dm.jobs, key = { it.id }) { j -> JobRow(j, onLong = { menuFor = j }) }
+            items(list, key = { it.id }) { j -> JobRow(j, onLong = { menuFor = j }) }
         }
     }
     menuFor?.let { j -> JobMenu(j) { menuFor = null } }
@@ -355,9 +359,10 @@ private fun JobMenu(j: DownloadJob, onClose: () -> Unit) {
             if (j.status == JobStatus.DONE) {
                 SheetRow(NbIcons.OpenNew, "Ouvrir") { onClose(); openJob(ctx, j) }
                 SheetRow(NbIcons.Share, "Partager") { onClose(); shareJob(ctx, j) }
+                if (j.secret) SheetRow(NbIcons.Update, "Exporter vers la galerie") { onClose(); dm.exportSecret(j) }
             }
             if (!j.active && j.status != JobStatus.DONE) SheetRow(NbIcons.Reload, "Réessayer") { onClose(); dm.retry(j) }
-            j.pageUrl?.let { page -> SheetRow(NbIcons.Globe, "Ouvrir la page d'origine") { onClose(); app.tabs.newTab(page, private = j.private); Nav.screen = Screen.BROWSER } }
+            j.pageUrl?.let { page -> SheetRow(NbIcons.Globe, "Ouvrir la page d'origine") { onClose(); app.tabs.newTab(page, private = j.private, secret = j.secret && app.tabs.secretMode); Nav.screen = Screen.BROWSER } }
             SheetRow(NbIcons.Copy, "Copier le lien source") {
                 onClose()
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("URL", j.pageUrl ?: j.sourceUrl))

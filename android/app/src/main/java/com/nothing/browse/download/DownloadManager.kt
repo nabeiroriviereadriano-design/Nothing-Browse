@@ -62,6 +62,10 @@ class DownloadJob(
     val created: Long,
     /** Adresses dont les cookies sont transmis à yt-dlp. */
     val cookieUrls: List<String> = emptyList(),
+    /** Espace secret : fichier gardé dans le dossier privé de l'appli, hors galerie. */
+    val secret: Boolean = false,
+    /** Magasin de cookies (conteneur) de l'onglet d'origine. */
+    val cookieStore: String? = null,
 ) {
     var title by mutableStateOf(title)
     var status by mutableStateOf(JobStatus.QUEUED)
@@ -105,7 +109,15 @@ class DownloadManager(private val app: NothingBrowseApp) {
 
     // ---- Entrées ----
 
-    fun enqueueMedia(info: MediaInfo, option: QualityOption, pageUrl: String?, private: Boolean, cookieUrls: List<String>): DownloadJob {
+    fun enqueueMedia(
+        info: MediaInfo,
+        option: QualityOption,
+        pageUrl: String?,
+        private: Boolean,
+        cookieUrls: List<String>,
+        secret: Boolean = false,
+        cookieStore: String? = null,
+    ): DownloadJob {
         val job = DownloadJob(
             id = nextId++,
             kind = JobKind.MEDIA,
@@ -119,16 +131,22 @@ class DownloadManager(private val app: NothingBrowseApp) {
             private = private,
             created = System.currentTimeMillis(),
             cookieUrls = cookieUrls,
+            secret = secret,
+            cookieStore = cookieStore,
         )
         job.size = option.size ?: 0L
         add(job)
         return job
     }
 
-    fun enqueueFile(url: String, name: String, mime: String?, size: Long, referer: String?, private: Boolean, response: WebResponse?): DownloadJob {
+    fun enqueueFile(
+        url: String, name: String, mime: String?, size: Long, referer: String?, private: Boolean,
+        response: WebResponse?, secret: Boolean = false,
+    ): DownloadJob {
         val job = DownloadJob(
             id = nextId++, kind = JobKind.FILE, title = name, sourceUrl = url, pageUrl = referer, referer = referer,
             format = null, audioFormat = null, quality = "Fichier", private = private, created = System.currentTimeMillis(),
+            secret = secret,
         )
         job.mime = mime
         job.size = size
@@ -144,7 +162,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
         ensurePermissions()
         DownloadService.start(app)
         launch(job)
-        app.prompts.toast("Téléchargement lancé : ${job.title.take(40)}")
+        app.prompts.toast(if (job.secret) "Téléchargement lancé (espace secret)" else "Téléchargement lancé : ${job.title.take(40)}")
     }
 
     /** Réponse que GeckoView ne peut pas afficher (pièce jointe, APK, ZIP…). */
@@ -158,7 +176,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
             app.extensions.install(r.uri)
             return
         }
-        val start = { enqueueFile(r.uri, name, ct?.substringBefore(';'), len, tab.url, tab.private, r) }
+        val start = { enqueueFile(r.uri, name, ct?.substringBefore(';'), len, tab.url, tab.private, r, tab.secret) }
         if (!app.prefs.settings.value.askFileDownload) { start(); return }
         app.prompts.show(
             UiPrompt.Confirm(
@@ -170,9 +188,9 @@ class DownloadManager(private val app: NothingBrowseApp) {
     }
 
     /** Lien / image depuis le menu contextuel, avec les cookies du navigateur. */
-    fun downloadLink(url: String, referer: String?, private: Boolean) {
+    fun downloadLink(url: String, referer: String?, private: Boolean, secret: Boolean = false) {
         val name = URLUtil.guessFileName(url, null, null)
-        enqueueFile(url, name, null, 0L, referer, private, null)
+        enqueueFile(url, name, null, 0L, referer, private, null, secret)
     }
 
     // ---- Actions ----
@@ -200,12 +218,41 @@ class DownloadManager(private val app: NothingBrowseApp) {
     fun remove(job: DownloadJob, deleteFile: Boolean) {
         if (job.active) cancel(job)
         jobs.remove(job)
-        if (deleteFile) job.uri?.let { u -> runCatching { app.contentResolver.delete(Uri.parse(u), null, null) } }
+        if (deleteFile) {
+            if (job.secret) job.fileName?.let { File(secretDir(), it).delete() }
+            else job.uri?.let { u -> runCatching { app.contentResolver.delete(Uri.parse(u), null, null) } }
+        }
         persist()
     }
 
-    fun clearFinished() {
-        jobs.removeAll { !it.active }
+    /** Copie un fichier de l'espace secret vers la galerie / Téléchargements. */
+    fun exportSecret(job: DownloadJob) {
+        val f = job.fileName?.let { File(secretDir(), it) }?.takeIf { it.exists() } ?: run {
+            app.prompts.toast("Fichier introuvable"); return
+        }
+        io.launch {
+            try {
+                val mime = job.mime ?: MediaExporter.mimeOf(f.name)
+                MediaExporter.export(app, f, mime)
+                app.prompts.toast("Exporté dans ${MediaExporter.categoryFor(mime).dir}/${MediaExporter.FOLDER}")
+            } catch (e: Exception) {
+                app.prompts.toast("Export impossible")
+            }
+        }
+    }
+
+    /** Supprime tous les téléchargements de l'espace secret (fichiers compris). */
+    fun wipeSecret() {
+        jobs.filter { it.secret }.forEach { if (it.active) cancel(it) }
+        jobs.removeAll { it.secret }
+        secretDir().deleteRecursively()
+        persist()
+    }
+
+    fun secretDir(): File = File(app.filesDir, "secret/downloads").apply { mkdirs() }
+
+    fun clearFinished(secret: Boolean = false) {
+        jobs.removeAll { !it.active && it.secret == secret }
         persist()
     }
 
@@ -233,7 +280,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
     private suspend fun runMedia(job: DownloadJob) {
         job.phase = "Préparation…"
         val dir = File(workRoot, "job-${job.id}")
-        val cookies = if (job.cookieUrls.isNotEmpty()) CookieFile.create(app, job.cookieUrls, job.private) else null
+        val cookies = if (job.cookieUrls.isNotEmpty()) CookieFile.create(app, job.cookieUrls, job.private, job.cookieStore) else null
         var part = 0
         var last = 0L
         val speedRe = Regex("at\\s+~?\\s*([\\d.]+\\s*[KMGT]?i?B/s)")
@@ -261,7 +308,9 @@ class DownloadManager(private val app: NothingBrowseApp) {
             job.status = JobStatus.SAVING
             job.phase = "Enregistrement…"
             val mime = MediaExporter.mimeOf(out.name, if (job.audioFormat != null) "audio/mpeg" else "video/mp4")
-            val (uri, name) = withContext(Dispatchers.IO) { MediaExporter.export(app, out, mime) }
+            val (uri, name) = withContext(Dispatchers.IO) {
+                if (job.secret) MediaExporter.exportPrivate(app, out, secretDir()) else MediaExporter.export(app, out, mime)
+            }
             job.size = out.length()
             job.mime = mime
             job.fileName = name
@@ -292,7 +341,8 @@ class DownloadManager(private val app: NothingBrowseApp) {
         job.mime = mime
         job.size = total
         job.phase = "Téléchargement…"
-        val target = MediaExporter.create(app, name, mime, MediaExporter.categoryFor(mime))
+        val target = if (job.secret) MediaExporter.createPrivate(app, name, secretDir())
+        else MediaExporter.create(app, name, mime, MediaExporter.categoryFor(mime))
         var lastT = SystemClock.uptimeMillis()
         var lastBytes = 0L
         try {
@@ -333,7 +383,11 @@ class DownloadManager(private val app: NothingBrowseApp) {
 
     private suspend fun fetch(job: DownloadJob): WebResponse = withContext(Dispatchers.Main) {
         val req = WebRequest.Builder(job.sourceUrl).apply { job.referer?.let { referrer(it) } }.build()
-        val flags = if (job.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE
+        val flags = when {
+            job.private -> GeckoWebExecutor.FETCH_FLAGS_PRIVATE
+            job.secret -> GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS // ne pas mélanger les cookies des deux espaces
+            else -> GeckoWebExecutor.FETCH_FLAGS_NONE
+        }
         suspendCancellableCoroutine { cont ->
             GeckoWebExecutor(app.runtime).fetch(req, flags).accept(
                 { r -> if (r != null) cont.resume(r) else cont.resumeWithException(IOException("Pas de réponse")) },
@@ -368,8 +422,8 @@ class DownloadManager(private val app: NothingBrowseApp) {
         val n = NotificationCompat.Builder(app, NothingBrowseApp.CH_DONE)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle(if (ok) "Téléchargement terminé" else "Téléchargement échoué")
-            .setContentText(if (job.private) "Onglet privé" else job.title)
-            .setSubText(if (ok) job.quality else job.error)
+            .setContentText(if (job.secret) "Espace secret" else if (job.private) "Onglet privé" else job.title)
+            .setSubText(if (job.secret) null else if (ok) job.quality else job.error)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
@@ -399,6 +453,8 @@ class DownloadManager(private val app: NothingBrowseApp) {
                     .put("uri", j.uri ?: "").put("name", j.fileName ?: "").put("mime", j.mime ?: "")
                     .put("size", j.size).put("done", j.finishedAt)
                     .put("cookies", JSONArray(j.cookieUrls))
+                    .put("secret", j.secret)
+                    .put("store", j.cookieStore ?: "")
             )
         }
         val text = arr.toString()
@@ -427,6 +483,8 @@ class DownloadManager(private val app: NothingBrowseApp) {
                 private = false,
                 created = o.optLong("created"),
                 cookieUrls = cookies,
+                secret = o.optBoolean("secret", false),
+                cookieStore = o.optString("store").ifBlank { null },
             )
             j.status = runCatching { JobStatus.valueOf(o.optString("status")) }.getOrDefault(JobStatus.FAILED)
             j.error = o.optString("error").ifBlank { null }

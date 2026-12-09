@@ -71,6 +71,39 @@ adb shell am start -W -n "$ACT" --es nb_test_menu 1
 sleep 5
 shot 06c-menu-ublock
 
+echo "== 6d. espace secret : isolation des cookies"
+adb shell am start -W -n "$ACT" --es nb_test_nosecure 1
+adb shell am start -W -a android.intent.action.VIEW -d "https://httpbin.org/cookies/set?espace=normal" -n "$ACT"
+sleep 20
+shot 10-normal-cookie
+adb shell am start -W -n "$ACT" --es nb_test_secret_setup 2580
+sleep 6
+shot 11-secret-accueil
+adb shell am start -W -n "$ACT" --es nb_test_secret_url "https://httpbin.org/cookies"
+sleep 20
+shot 12-secret-sans-cookie-normal
+adb shell am start -W -n "$ACT" --es nb_test_secret_url "https://httpbin.org/cookies/set?espace=secret"
+sleep 20
+shot 13-secret-cookie
+adb shell am start -W -n "$ACT" --es nb_test_download "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+sleep 120
+shot 14-secret-telechargements
+adb shell am start -W -n "$ACT" --es nb_test_secret_lock 1
+sleep 4
+shot 15-verrou
+adb shell am start -W -n "$ACT" --es nb_test_secret_unlock 0000
+sleep 4
+shot 16-verrou-mauvais-code
+adb shell am start -W -n "$ACT" --es nb_test_secret_unlock 2580
+sleep 6
+shot 17-deverrouille
+adb shell am start -W -n "$ACT" --es nb_test_secret_leave 1
+sleep 3
+adb shell am start -W -a android.intent.action.VIEW -d "https://httpbin.org/cookies" -n "$ACT"
+sleep 20
+shot 18-normal-apres
+adb shell 'run-as com.nothing.browse.debug ls -la files/secret/downloads' > "$OUT/secret-files.txt" 2>&1 || true
+
 echo "== 7. catalogue d'extensions"
 adb shell am start -W -a android.intent.action.VIEW -d "https://addons.mozilla.org/fr/android/addon/ublock-origin/" -n "$ACT"
 sleep 35
