@@ -52,6 +52,15 @@ jobs:
 
       # Chaque push sur main publie une release v1.0.<n> : l'app la détecte
       # (Paramètres → Mises à jour) et s'installe par-dessus l'ancienne version.
+      - name: Notes de version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          printf '%s\n' "$MSG" | sed '/^Co-Authored-By:/d;/^Claude-Session:/d' > notes.md
+          printf '\nAPK arm64-v8a (téléphones Android 8+ récents).\nS'"'"'installe par-dessus la version précédente (même signature).\n' >> notes.md
+          cat notes.md
+
       - name: Publier la release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -60,8 +69,4 @@ jobs:
           name: Nothing Browse 1.0.${{ github.run_number }}
           make_latest: true
           files: out/*.apk
-          body: |
-            ${{ github.event.head_commit.message }}
-
-            APK arm64-v8a (téléphones Android 8+ récents).
-            S'installe par-dessus la version précédente (même signature).
+          body_path: notes.md

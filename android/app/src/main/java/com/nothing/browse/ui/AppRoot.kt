@@ -81,7 +81,7 @@ fun AppRoot() {
             PromptHost()
             if (vault.showSettings && tm.secretMode) SecretSettingsSheet()
         }
-        UpdateDialog()
+        if (!locked && !vault.showSetup) UpdateDialog()
         if (vault.showSetup) SecretSetupScreen()
         else if (locked) SecretLockScreen()
 

@@ -73,7 +73,8 @@ class MainActivity : FragmentActivity() {
             }
             NothingTheme(s, forceDark = private) { AppRoot() }
         }
-        if (savedInstanceState == null && app.prefs.settings.value.autoUpdateCheck && !updateChecked) {
+        // (pas en version de test : la CI compare une version « dev » aux releases)
+        if (savedInstanceState == null && !BuildConfig.DEBUG && app.prefs.settings.value.autoUpdateCheck && !updateChecked) {
             updateChecked = true
             app.scope.launch { app.updater.check(silent = true) }
         }
