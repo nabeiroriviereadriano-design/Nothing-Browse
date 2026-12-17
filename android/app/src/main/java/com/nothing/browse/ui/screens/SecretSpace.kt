@@ -104,6 +104,8 @@ object SecretActions {
     fun leave() {
         Nav.menuOpen = false
         Nav.closeDownload()
+        Nav.viewer = null
+        Nav.gallerySelection.clear()
         app.vault.lock()
         app.vault.showLock = false
         app.tabs.exitSecret()
@@ -119,6 +121,8 @@ object SecretActions {
     /** Efface tout : onglets, cookies et données des sites, historique, favoris, téléchargements, code. */
     fun wipe() {
         Nav.closeDownload()
+        Nav.viewer = null
+        Nav.gallerySelection.clear()
         app.tabs.wipeSecret()
         runCatching { app.runtime.storageController.clearDataForSessionContext(SECRET_CONTEXT) }
         app.secretHistory.wipe()

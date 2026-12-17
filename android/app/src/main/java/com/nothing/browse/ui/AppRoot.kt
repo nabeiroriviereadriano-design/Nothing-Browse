@@ -26,6 +26,8 @@ import com.nothing.browse.ui.screens.DownloadSheet
 import com.nothing.browse.ui.screens.DownloadsScreen
 import com.nothing.browse.ui.screens.ExtensionPopupHost
 import com.nothing.browse.ui.screens.ExtensionsScreen
+import com.nothing.browse.ui.screens.GalleryScreen
+import com.nothing.browse.ui.screens.GalleryViewer
 import com.nothing.browse.ui.screens.HistoryScreen
 import com.nothing.browse.ui.screens.MenuSheet
 import com.nothing.browse.ui.screens.PromptHost
@@ -61,6 +63,7 @@ fun AppRoot() {
                 when (screen) {
                     Screen.TABS -> TabsScreen()
                     Screen.DOWNLOADS -> DownloadsScreen()
+                    Screen.GALLERY -> GalleryScreen()
                     Screen.EXTENSIONS -> ExtensionsScreen()
                     Screen.BOOKMARKS -> BookmarksScreen()
                     Screen.HISTORY -> HistoryScreen()
@@ -74,6 +77,7 @@ fun AppRoot() {
         val locked = vault.showLock || (tm.secretMode && !vault.unlocked)
         // Rien de l'espace secret ne doit apparaître par-dessus l'écran de verrouillage.
         if (!locked && !vault.showSetup) {
+            Nav.viewer?.let { GalleryViewer(it) }
             if (Nav.menuOpen) MenuSheet(tm.current)
             Nav.analysis?.let { DownloadSheet(it) }
             ContextMenuHost()
@@ -97,6 +101,8 @@ fun AppRoot() {
             tm.secretMode && !vault.unlocked -> activity?.moveTaskToBack(true)
             app.prompts.contextMenu != null -> app.prompts.contextMenu = null
             Nav.analysis != null -> Nav.closeDownload()
+            Nav.viewer != null -> Nav.viewer = null
+            Nav.screen == Screen.GALLERY && Nav.gallerySelection.isNotEmpty() -> Nav.gallerySelection.clear()
             Nav.menuOpen -> Nav.menuOpen = false
             Nav.editingUrl -> Nav.editingUrl = false
             Nav.findOpen -> { Nav.findOpen = false; tab?.session?.finder?.clear() }

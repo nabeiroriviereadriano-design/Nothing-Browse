@@ -249,6 +249,7 @@ fun DownloadsScreen() {
     var menuFor by remember { mutableStateOf<DownloadJob?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Telechargements", onBack = { Nav.screen = Screen.BROWSER }) {
+            NbIconButton(NbIcons.Gallery, "Galerie", tint = c.textDim) { Nav.screen = Screen.GALLERY }
             if (dm.jobs.any { !it.active && it.secret == app.tabs.secretMode }) NbIconButton(NbIcons.Trash, "Effacer la liste", tint = c.textDim) {
                 dm.clearFinished(app.tabs.secretMode)
             }
@@ -272,7 +273,12 @@ private fun JobRow(j: DownloadJob, onLong: () -> Unit) {
     val dm = app.downloads
     Column(
         Modifier.fillMaxWidth().combinedClickable(
-            onClick = { if (j.status == JobStatus.DONE) openJob(ctx, j) },
+            onClick = {
+                if (j.status == JobStatus.DONE) {
+                    val item = app.library.byId(j.libraryId)
+                    if (item != null) Nav.openViewer(item, listOf(item)) else openJob(ctx, j)
+                }
+            },
             onLongClick = onLong,
         ).padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
@@ -359,7 +365,11 @@ private fun JobMenu(j: DownloadJob, onClose: () -> Unit) {
             if (j.status == JobStatus.DONE) {
                 SheetRow(NbIcons.OpenNew, "Ouvrir") { onClose(); openJob(ctx, j) }
                 SheetRow(NbIcons.Share, "Partager") { onClose(); shareJob(ctx, j) }
-                if (j.secret) SheetRow(NbIcons.Update, "Exporter vers la galerie") { onClose(); dm.exportSecret(j) }
+                val item = app.library.byId(j.libraryId)
+                if (item != null) SheetRow(NbIcons.Gallery, "Voir dans la galerie") { onClose(); Nav.openViewer(item, listOf(item)) }
+                if ((item != null && !item.inPhoneGallery) || (item == null && j.secret)) {
+                    SheetRow(NbIcons.Phone, "Mettre dans la galerie du téléphone") { onClose(); dm.toPhoneGallery(j) }
+                }
             }
             if (!j.active && j.status != JobStatus.DONE) SheetRow(NbIcons.Reload, "Réessayer") { onClose(); dm.retry(j) }
             j.pageUrl?.let { page -> SheetRow(NbIcons.Globe, "Ouvrir la page d'origine") { onClose(); app.tabs.newTab(page, private = j.private, secret = j.secret && app.tabs.secretMode); Nav.screen = Screen.BROWSER } }

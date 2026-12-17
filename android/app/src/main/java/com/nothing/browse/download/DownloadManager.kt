@@ -79,6 +79,8 @@ class DownloadJob(
     var mime by mutableStateOf<String?>(null)
     var size by mutableLongStateOf(0L)
     var finishedAt by mutableLongStateOf(0L)
+    /** Élément de la galerie de l'appli correspondant (0 : aucun). */
+    var libraryId by mutableLongStateOf(0L)
 
     val processId get() = "dl-$id"
     val active get() = status == JobStatus.QUEUED || status == JobStatus.RUNNING || status == JobStatus.SAVING
@@ -218,26 +220,26 @@ class DownloadManager(private val app: NothingBrowseApp) {
     fun remove(job: DownloadJob, deleteFile: Boolean) {
         if (job.active) cancel(job)
         jobs.remove(job)
-        if (deleteFile) {
+        if (deleteFile && job.libraryId != 0L && app.library.byId(job.libraryId) != null) {
+            app.library.byId(job.libraryId)?.let { app.library.delete(it, everywhere = true) }
+        } else if (deleteFile) {
             if (job.secret) job.fileName?.let { File(secretDir(), it).delete() }
             else job.uri?.let { u -> runCatching { app.contentResolver.delete(Uri.parse(u), null, null) } }
         }
         persist()
     }
 
-    /** Copie un fichier de l'espace secret vers la galerie / Téléchargements. */
-    fun exportSecret(job: DownloadJob) {
-        val f = job.fileName?.let { File(secretDir(), it) }?.takeIf { it.exists() } ?: run {
-            app.prompts.toast("Fichier introuvable"); return
-        }
-        io.launch {
-            try {
-                val mime = job.mime ?: MediaExporter.mimeOf(f.name)
-                MediaExporter.export(app, f, mime)
-                app.prompts.toast("Exporté dans ${MediaExporter.categoryFor(mime).dir}/${MediaExporter.FOLDER}")
-            } catch (e: Exception) {
-                app.prompts.toast("Export impossible")
+    /** Copie le fichier dans la galerie du téléphone (Images, Films ou Musique › Nothing Browse). */
+    fun toPhoneGallery(job: DownloadJob) {
+        val item = app.library.byId(job.libraryId)
+        app.scope.launch {
+            val msg = if (item != null) app.library.toPhoneGallery(item) else withContext(Dispatchers.IO) {
+                val f = job.fileName?.let { File(secretDir(), it) }?.takeIf { it.exists() }
+                    ?: return@withContext "Fichier introuvable"
+                runCatching { MediaExporter.export(app, f, job.mime ?: MediaExporter.mimeOf(f.name)); "Ajouté à la galerie du téléphone" }
+                    .getOrDefault("Copie impossible")
             }
+            app.prompts.toast(msg)
         }
     }
 
@@ -245,6 +247,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
     fun wipeSecret() {
         jobs.filter { it.secret }.forEach { if (it.active) cancel(it) }
         jobs.removeAll { it.secret }
+        app.library.wipeSecret()
         secretDir().deleteRecursively()
         persist()
     }
@@ -308,10 +311,13 @@ class DownloadManager(private val app: NothingBrowseApp) {
             job.status = JobStatus.SAVING
             job.phase = "Enregistrement…"
             val mime = MediaExporter.mimeOf(out.name, if (job.audioFormat != null) "audio/mpeg" else "video/mp4")
-            val (uri, name) = withContext(Dispatchers.IO) {
-                if (job.secret) MediaExporter.exportPrivate(app, out, secretDir()) else MediaExporter.export(app, out, mime)
-            }
-            job.size = out.length()
+            // Galerie de l'appli (stockage privé), copie éventuelle dans celle du téléphone.
+            val lib = app.library
+            val (uri, name) = withContext(Dispatchers.IO) { MediaExporter.exportPrivate(app, out, lib.dir(job.secret)) }
+            val item = lib.addPrivate(File(lib.dir(job.secret), name), mime, job.title, job.quality, job.pageUrl ?: job.sourceUrl, job.secret)
+            job.libraryId = item.id
+            if (!job.secret && app.prefs.settings.value.autoPhoneGallery) lib.toPhoneGallery(item)
+            job.size = item.size
             job.mime = mime
             job.fileName = name
             job.uri = uri.toString()
@@ -341,8 +347,13 @@ class DownloadManager(private val app: NothingBrowseApp) {
         job.mime = mime
         job.size = total
         job.phase = "Téléchargement…"
-        val target = if (job.secret) MediaExporter.createPrivate(app, name, secretDir())
-        else MediaExporter.create(app, name, mime, MediaExporter.categoryFor(mime))
+        val lib = app.library
+        val toLibrary = lib.isMedia(mime)
+        val target = when {
+            toLibrary -> MediaExporter.createPrivate(app, name, lib.dir(job.secret))
+            job.secret -> MediaExporter.createPrivate(app, name, secretDir())
+            else -> MediaExporter.create(app, name, mime, MediaExporter.categoryFor(mime))
+        }
         var lastT = SystemClock.uptimeMillis()
         var lastBytes = 0L
         try {
@@ -374,6 +385,11 @@ class DownloadManager(private val app: NothingBrowseApp) {
             MediaExporter.finish(app, target, mime)
             job.fileName = target.displayName
             job.uri = target.uri.toString()
+            if (toLibrary && target.file != null) {
+                val item = lib.addPrivate(target.file, mime, job.title, job.quality, job.pageUrl ?: job.sourceUrl, job.secret)
+                job.libraryId = item.id
+                if (!job.secret && app.prefs.settings.value.autoPhoneGallery) lib.toPhoneGallery(item)
+            }
             setFinal(job, JobStatus.DONE, null)
         } catch (e: Throwable) {
             MediaExporter.abort(app, target)
@@ -454,6 +470,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
                     .put("size", j.size).put("done", j.finishedAt)
                     .put("cookies", JSONArray(j.cookieUrls))
                     .put("secret", j.secret)
+                    .put("lib", j.libraryId)
                     .put("store", j.cookieStore ?: "")
             )
         }
@@ -493,6 +510,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
             j.mime = o.optString("mime").ifBlank { null }
             j.size = o.optLong("size")
             j.finishedAt = o.optLong("done")
+            j.libraryId = o.optLong("lib", 0L)
             j.progress = if (j.status == JobStatus.DONE) 100f else 0f
             j.phase = when (j.status) {
                 JobStatus.DONE -> "Terminé"

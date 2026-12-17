@@ -66,6 +66,26 @@ object TestHooks {
             return true
         }
         if (intent.hasExtra("nb_test_nosecure")) { allowScreens = true; return true }
+        intent.getStringExtra("nb_test_download_file")?.let { url ->
+            app.downloads.downloadLink(url, null, false, app.tabs.secretMode)
+            return true
+        }
+        if (intent.hasExtra("nb_test_view")) {
+            val list = app.library.visible(app.tabs.secretMode, null)
+            val idx = intent.getStringExtra("nb_test_view")?.toIntOrNull() ?: 0
+            list.getOrNull(idx)?.let { Nav.open(Screen.GALLERY); Nav.openViewer(it, list) }
+            Log.i(TAG, "gallery=${list.map { it.kind.name + " " + it.title + " phone=" + it.inPhoneGallery }}")
+            return true
+        }
+        if (intent.hasExtra("nb_test_to_phone")) {
+            app.scope.launch {
+                val item = app.library.visible(app.tabs.secretMode, null).firstOrNull { it.kind == com.nothing.browse.download.MediaKind.VIDEO }
+                val m = if (item != null) app.library.toPhoneGallery(item) else "aucune vidéo"
+                Log.i(TAG, "to_phone: $m"); app.prompts.toast(m)
+            }
+            return true
+        }
+        if (intent.hasExtra("nb_test_close_viewer")) { Nav.viewer = null; return true }
         intent.getStringExtra("nb_test_secret_setup")?.let { pin ->
             app.vault.setup(LockType.PIN, pin, false)
             SecretActions.onUnlocked()

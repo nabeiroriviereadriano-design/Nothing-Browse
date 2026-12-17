@@ -49,6 +49,8 @@ data class Settings(
     val concurrentDownloads: Int = 2,
     val autoUpdateCheck: Boolean = true,
     val showMediaBadge: Boolean = true,
+    /** Copier aussi chaque téléchargement dans la galerie du téléphone (espace normal). */
+    val autoPhoneGallery: Boolean = false,
 )
 
 class Prefs(context: Context) {
@@ -72,6 +74,10 @@ class Prefs(context: Context) {
     var ytdlpVersion: String?
         get() = sp.getString("ytdlp_version", null)
         set(v) = sp.edit().putString("ytdlp_version", v).apply()
+
+    var libraryMigrated: Boolean
+        get() = sp.getBoolean("library_migrated", false)
+        set(v) = sp.edit().putBoolean("library_migrated", v).apply()
 
     var firstRunDone: Boolean
         get() = sp.getBoolean("first_run_done", false)
@@ -99,6 +105,7 @@ class Prefs(context: Context) {
             concurrentDownloads = sp.getInt("concurrentDownloads", d.concurrentDownloads),
             autoUpdateCheck = sp.getBoolean("autoUpdateCheck", d.autoUpdateCheck),
             showMediaBadge = sp.getBoolean("showMediaBadge", d.showMediaBadge),
+            autoPhoneGallery = sp.getBoolean("autoPhoneGallery", d.autoPhoneGallery),
         )
     }
 
@@ -122,6 +129,7 @@ class Prefs(context: Context) {
             .putInt("concurrentDownloads", s.concurrentDownloads)
             .putBoolean("autoUpdateCheck", s.autoUpdateCheck)
             .putBoolean("showMediaBadge", s.showMediaBadge)
+            .putBoolean("autoPhoneGallery", s.autoPhoneGallery)
             .apply()
     }
 }

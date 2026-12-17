@@ -89,5 +89,11 @@ object NbIcons {
     }
     val Backspace by lazy { stroke("backspace", "M8,6 L20,6 L20,18 L8,18 L3,12 Z M11,9.5 L16,14.5 M16,9.5 L11,14.5") }
     val Exit by lazy { stroke("exit", "M10,5 L5,5 L5,19 L10,19 M14,8 L18,12 L14,16 M18,12 L9,12") }
+    val Gallery by lazy {
+        stroke("gallery", "M4,5 L20,5 L20,19 L4,19 Z M4,16 L9,11 L13,15 L15.5,12.5 L20,17 " + circle(15.5f, 8.8f, 1.5f))
+    }
+    val Phone by lazy { stroke("phone", "M7.5,3 L16.5,3 L16.5,21 L7.5,21 Z M11,18 L13,18") }
+    val Play by lazy { filled("play", "M8,5 L19,12 L8,19 Z") }
+    val Pause by lazy { filled("pause", "M7,5 L10.5,5 L10.5,19 L7,19 Z M13.5,5 L17,5 L17,19 L13.5,19 Z") }
     val Grid by lazy { stroke("grid", "M5,5 L10.5,5 L10.5,10.5 L5,10.5 Z M13.5,5 L19,5 L19,10.5 L13.5,10.5 Z M5,13.5 L10.5,13.5 L10.5,19 L5,19 Z M13.5,13.5 L19,13.5 L19,19 L13.5,19 Z") }
 }

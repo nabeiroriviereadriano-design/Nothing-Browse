@@ -143,6 +143,7 @@ fun MenuSheet(tab: Tab?) {
             MenuRow(NbIcons.History, "Historique") { Nav.open(Screen.HISTORY) }
             val active = app.downloads.jobs.count { it.active && it.secret == tm.secretMode }
             MenuRow(NbIcons.Download, "Téléchargements", if (active > 0) "$active en cours" else null) { Nav.open(Screen.DOWNLOADS) }
+            MenuRow(NbIcons.Gallery, "Galerie") { Nav.open(Screen.GALLERY) }
             MenuRow(NbIcons.Extension, "Extensions") { Nav.open(Screen.EXTENSIONS) }
             if (web) {
                 MenuRow(NbIcons.Search, "Rechercher dans la page") { Nav.menuOpen = false; Nav.findOpen = true }

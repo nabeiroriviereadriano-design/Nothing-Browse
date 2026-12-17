@@ -13,6 +13,7 @@ import com.nothing.browse.data.HistoryStore
 import com.nothing.browse.data.Prefs
 import com.nothing.browse.data.SecretVault
 import com.nothing.browse.download.DownloadManager
+import com.nothing.browse.download.MediaLibrary
 import com.nothing.browse.download.Ytdlp
 import com.nothing.browse.update.Updater
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,7 @@ class NothingBrowseApp : Application() {
     lateinit var tabs: TabManager
     lateinit var ytdlp: Ytdlp
     lateinit var downloads: DownloadManager
+    lateinit var library: MediaLibrary
     lateinit var updater: Updater
 
     override fun onCreate() {
@@ -60,7 +62,9 @@ class NothingBrowseApp : Application() {
         extensions = ExtensionManager(this)
         tabs = TabManager(this)
         ytdlp = Ytdlp(this)
+        library = MediaLibrary(this)
         downloads = DownloadManager(this)
+        library.migrateFrom(downloads.jobs)
         updater = Updater(this)
 
         extensions.start()

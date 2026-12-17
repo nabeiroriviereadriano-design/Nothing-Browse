@@ -1,13 +1,18 @@
 package com.nothing.browse.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nothing.browse.app
 import com.nothing.browse.browser.Tab
 import com.nothing.browse.download.Analysis
+import com.nothing.browse.download.MediaItem
 
-enum class Screen { BROWSER, TABS, DOWNLOADS, EXTENSIONS, BOOKMARKS, HISTORY, SETTINGS }
+enum class Screen { BROWSER, TABS, DOWNLOADS, GALLERY, EXTENSIONS, BOOKMARKS, HISTORY, SETTINGS }
+
+/** Visionneuse plein écran : liste d'éléments de la galerie et position de départ. */
+data class ViewerState(val ids: List<Long>, val start: Int)
 
 /** État d'interface global (écran affiché, panneaux ouverts). */
 object Nav {
@@ -17,6 +22,14 @@ object Nav {
     var findOpen by mutableStateOf(false)
     var analysis by mutableStateOf<Analysis?>(null)
     var tabsPrivate by mutableStateOf(false)
+    var viewer by mutableStateOf<ViewerState?>(null)
+    /** Sélection multiple dans la galerie. */
+    val gallerySelection = mutableStateListOf<Long>()
+
+    fun openViewer(item: MediaItem, list: List<MediaItem>) {
+        val ids = list.map { it.id }.ifEmpty { listOf(item.id) }
+        viewer = ViewerState(ids, ids.indexOf(item.id).coerceAtLeast(0))
+    }
 
     fun open(s: Screen) {
         menuOpen = false

@@ -14,6 +14,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 enum class Category(val dir: String) {
+    IMAGE(Environment.DIRECTORY_PICTURES),
     VIDEO(Environment.DIRECTORY_MOVIES),
     AUDIO(Environment.DIRECTORY_MUSIC),
     FILE(Environment.DIRECTORY_DOWNLOADS),
@@ -35,6 +36,7 @@ object MediaExporter {
     }
 
     fun categoryFor(mime: String): Category = when {
+        mime.startsWith("image/") -> Category.IMAGE
         mime.startsWith("video/") -> Category.VIDEO
         mime.startsWith("audio/") -> Category.AUDIO
         else -> Category.FILE
@@ -47,6 +49,7 @@ object MediaExporter {
         val name = sanitize(displayName)
         if (Build.VERSION.SDK_INT >= 29) {
             val collection = when (cat) {
+                Category.IMAGE -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 Category.VIDEO -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 Category.AUDIO -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 Category.FILE -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)

@@ -123,6 +123,13 @@ fun SettingsScreen() {
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
             item { ChipRow(DefaultQuality.entries.map { it to it.label }, s.defaultQuality) { v -> p.update { it.copy(defaultQuality = v) } } }
+            item {
+                ToggleRow(
+                    "Copier aussi dans la galerie du téléphone",
+                    "Sinon, photos et vidéos restent dans la galerie de l'appli (bouton « Galerie du tél » pour les y mettre)",
+                    s.autoPhoneGallery,
+                ) { v -> p.update { it.copy(autoPhoneGallery = v) } }
+            }
             item { ToggleRow("Préférer le H.264", "Vidéos lisibles partout (à qualité égale)", s.preferH264) { v -> p.update { it.copy(preferH264 = v) } } }
             item {
                 ToggleRow("Utiliser les cookies du navigateur", "Sites où vous êtes connecté, vérification d'âge", s.useBrowserCookies) { v ->
@@ -175,8 +182,9 @@ fun SettingsScreen() {
 
     if (uninstallDialog) NbDialog(
         "Désinstaller Nothing Browse ?",
-        "Les onglets, l'historique, les favoris, les extensions et les cookies seront supprimés. " +
-            "Les vidéos et fichiers déjà téléchargés (Films, Musique, Téléchargements › Nothing Browse) sont conservés.",
+        "Les onglets, l'historique, les favoris, les extensions, les cookies et la galerie de l'appli seront supprimés. " +
+            "Mettez d'abord dans la galerie du téléphone les photos et vidéos à garder : celles-ci, comme les fichiers " +
+            "de Téléchargements › Nothing Browse, sont conservées.",
         confirm = "Désinstaller" to {
             uninstallDialog = false
             app.downloads.jobs.filter { it.active }.forEach { app.downloads.cancel(it) }

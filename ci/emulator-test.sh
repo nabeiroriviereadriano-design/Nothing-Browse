@@ -50,6 +50,26 @@ adb shell am start -W -n "$ACT" --es nb_test_download "https://test-streams.mux.
 sleep 150
 shot 05-telechargements
 
+echo "== 5b. galerie : photo, visionneuse, galerie du téléphone"
+adb shell am start -W -n "$ACT" --es nb_test_download_file "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg"
+sleep 20
+adb shell am start -W -n "$ACT" --es nb_test_screen gallery
+sleep 8
+shot 05b-galerie
+adb shell am start -W -n "$ACT" --es nb_test_view 1
+sleep 8
+shot 05c-visionneuse-video
+adb shell am start -W -n "$ACT" --es nb_test_view 0
+sleep 6
+shot 05d-visionneuse-photo
+adb shell am start -W -n "$ACT" --es nb_test_to_phone 1
+sleep 10
+adb shell am start -W -n "$ACT" --es nb_test_view 1
+sleep 4
+shot 05e-dans-galerie-tel
+adb shell am start -W -n "$ACT" --es nb_test_close_viewer 1
+adb shell 'ls -la "/sdcard/Movies/Nothing Browse/" "/sdcard/Pictures/Nothing Browse/"' > "$OUT/galerie-tel.txt" 2>&1 || true
+
 echo "== 6. écrans"
 adb shell am start -W -n "$ACT" --es nb_test_screen extensions
 sleep 6
