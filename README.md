@@ -16,9 +16,23 @@ Navigateur Android au style Nothing OS, avec extensions Firefox **sans compte** 
     chargées par n'importe quelle page, y compris dans les lecteurs intégrés ; chaque flux est analysé pour
     proposer ses qualités ;
   - cookies du navigateur transmis à yt-dlp (sites où l'on est connecté, vérification d'âge) ;
-  - file d'attente, progression en notification, reprise, fichiers dans **Films/Nothing Browse**,
-    **Musique/Nothing Browse** et **Téléchargements/Nothing Browse** ;
+  - file d'attente, progression en notification, reprise ; photos, vidéos et sons dans la galerie de l'appli,
+    autres fichiers dans **Téléchargements/Nothing Browse** ;
   - yt-dlp se met à jour tout seul chaque jour (Paramètres → Moteur yt-dlp).
+  - **sous-titres** au choix (langues proposées par le site, auto-générés compris), intégrés à la vidéo.
+- **Galerie** de l'appli (photos, vidéos, sons), copie possible vers la galerie du téléphone. Lecteur avec
+  sous-titres, vitesse ×0,5 à ×2 et reprise là où on s'était arrêté.
+- **Outils vidéo** (ffmpeg embarqué) : couper un passage, extraire le son en MP3, compresser (720p, 480p, 360p).
+- **Lecture en arrière-plan** (son qui continue appli quittée ou écran éteint, commandes dans la notification et
+  sur l'écran verrouillé) et **image dans l'image** (petite fenêtre en quittant l'appli pendant une vidéo).
+- **Traduction des pages hors ligne** (moteur de Firefox, modèles de langue téléchargés une fois).
+- **Mots de passe** : enregistrés et remplis automatiquement, chiffrés sur le téléphone, consultables avec
+  l'empreinte ; coffre séparé pour l'espace secret.
+- **Sauvegarde chiffrée sans compte** : favoris, historique, réglages, extensions, mots de passe, onglets,
+  galerie (au choix) et espace secret dans un fichier protégé par mot de passe, à restaurer sur n'importe quel téléphone.
+- **Espace secret** protégé par code, mot de passe ou empreinte (onglets, cookies, historique, galerie séparés).
+- **Gestes** : glisser sur la barre d'adresse pour changer d'onglet, tirer la page pour l'actualiser ; barre
+  en bas (par défaut) ou en haut.
 - Appui long sur une vidéo, une image ou un lien : télécharger, ouvrir en onglet (privé), copier, partager.
 - Accueil Nothing (horloge en points, raccourcis), onglets en grille, favoris, historique, recherche dans la page,
   version ordinateur, mode sombre/clair, accent rouge.
@@ -43,7 +57,11 @@ cd android && ./gradlew assembleRelease
 ## Architecture
 
 - `browser/` — onglets (`TabManager`), délégués GeckoView, boîtes de dialogue, autorisations, extensions.
+- `browser/MediaHub` + `MediaPlaybackService` — lecture en arrière-plan, notification, image dans l'image ;
+  `Translations` — traduction hors ligne.
 - `download/` — `Ytdlp` (analyse, téléchargement, mise à jour), `DownloadManager` (file, fichiers),
-  `MediaExporter` (MediaStore), `CookieFile` (cookies Netscape), `Analysis` (fenêtre de choix).
+  `MediaLibrary` (galerie), `MediaTools` (ffmpeg), `MediaExporter` (MediaStore), `CookieFile`, `Analysis`.
+- `data/` — réglages, favoris/historique, `SecretVault`, `LoginStore` (mots de passe, Android Keystore),
+  `Backup` (sauvegarde chiffrée PBKDF2 + AES-GCM).
 - `assets/sniffer/` — extension intégrée qui détecte les flux (webRequest) et lit les cookies.
 - `ui/` — Compose : navigateur, accueil, onglets, téléchargements, extensions, favoris, historique, paramètres.

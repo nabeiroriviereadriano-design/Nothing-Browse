@@ -136,8 +136,16 @@ class MainActivity : FragmentActivity() {
         return b.build()
     }
 
+    private var lastPipKey: String? = null
+
     private fun updatePip() {
         if (Build.VERSION.SDK_INT < 26) return
+        // Pas d'appel système si rien n'a changé (format, lecture/pause, passage automatique).
+        val m = MediaHub.pipCandidate()
+        val tab = m?.tab ?: app.tabs.current
+        val key = "${tab?.videoW}x${tab?.videoH}:${(m ?: MediaHub.current)?.playing}:${app.prefs.settings.value.pipAuto && m != null}"
+        if (key == lastPipKey) return
+        lastPipKey = key
         runCatching { pipParams()?.let { setPictureInPictureParams(it) } }
     }
 

@@ -41,7 +41,7 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash ci/emulator-test.sh
+          script: bash ci/${{ contains(github.event.head_commit.message, '[focus]') && 'emulator-test-focus.sh' || 'emulator-test.sh' }}
 
       - name: Journal de l'appli
         if: always()
