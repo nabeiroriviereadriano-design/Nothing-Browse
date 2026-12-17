@@ -129,7 +129,7 @@ A shell input swipe $((W/2)) $((H/5)) $((W/2)) $((H*3/5)) 700
 sleep 5
 A shell am start -W -n "$ACT" --es nb_test_tabs 1
 # Barre d'adresse : juste au-dessus de la barre de navigation (gestes ou 3 boutons).
-for DP in 28 76; do
+for DP in 60 76; do
   BAR=$((H - DP * DENS / 160))
   A shell input swipe $((W/6)) $BAR $((W*3/4)) $BAR 300
   sleep 3
