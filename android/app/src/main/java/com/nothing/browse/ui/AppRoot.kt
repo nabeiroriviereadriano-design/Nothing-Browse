@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -77,7 +78,8 @@ fun AppRoot() {
         val locked = vault.showLock || (tm.secretMode && !vault.unlocked)
         // Rien de l'espace secret ne doit apparaître par-dessus l'écran de verrouillage.
         if (!locked && !vault.showSetup) {
-            Nav.viewer?.let { GalleryViewer(it) }
+            // Nouvelle ouverture = nouvelle visionneuse (position de départ respectée).
+            Nav.viewer?.let { v -> key(v) { GalleryViewer(v) } }
             if (Nav.menuOpen) MenuSheet(tm.current)
             Nav.analysis?.let { DownloadSheet(it) }
             ContextMenuHost()
