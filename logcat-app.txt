@@ -1,0 +1,15 @@
+--------- beginning of main
+12-17 16:13:00.786  4348  4348 I NBTest  : tabs: 4/4 https://www.iana.org/help/example-domains
+12-17 16:13:00.831  4348  4348 I NBTest  : pref toolbarTop=true
+12-17 16:13:05.480  4348  4348 I NBTest  : glissé barre dx=192.0 onglet 4/4 -> 3
+12-17 16:13:09.517  4348  4348 I NBTest  : tabs: 3/4 https://example.org/
+12-17 16:13:10.029  4348  4348 I NBTest  : glissé barre dx=192.0 onglet 3/4 -> 2
+12-17 16:13:14.069  4348  4348 I NBTest  : tabs: 2/4 https://example.com/
+12-17 16:13:14.462  4348  4348 I NBTest  : glissé barre dx=-192.0 onglet 2/4 -> 3
+12-17 16:13:18.503  4348  4348 I NBTest  : tabs: 3/4 https://example.org/
+12-17 16:13:19.228  4348  4348 I NBTest  : tirer pour actualiser
+12-17 16:13:24.259  4348  4348 I NBTest  : pref toolbarTop=false
+12-17 16:13:28.401  4348  4348 I NBTest  : glissé barre dx=34.01172 onglet 3/4 -> null
+12-17 16:13:32.674  4348  4348 I NBTest  : tabs: 3/4 https://example.org/
+12-17 16:13:33.045  4348  4348 I NBTest  : glissé barre dx=192.0 onglet 3/4 -> 2
+12-17 16:13:37.081  4348  4348 I NBTest  : tabs: 2/4 https://example.com/
