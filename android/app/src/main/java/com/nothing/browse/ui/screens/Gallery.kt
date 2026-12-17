@@ -375,12 +375,12 @@ fun GalleryViewer(state: ViewerState) {
 @Composable
 private fun ViewerAction(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, label, tint = if (danger) Color(0xFFD71921) else Color.White, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Color(0xFFCFCFCD), style = MaterialTheme.typography.labelMedium)
+        Text(label, color = Color(0xFFCFCFCD), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
     }
 }
 

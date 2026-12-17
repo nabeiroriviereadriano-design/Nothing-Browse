@@ -274,6 +274,9 @@ class ExtensionManager(private val app: NothingBrowseApp) {
                 o.optInt("h").takeIf { it > 0 }?.let { tab.videoH = it }
                 MediaHub.onChanged?.invoke()
             }
+            "probe" -> if (com.nothing.browse.BuildConfig.DEBUG) {
+                android.util.Log.i("NBTest", "page : vidéo à ${o.optDouble("t")} s, pause=${o.optBoolean("paused")}, cachée=${o.optBoolean("hidden")}")
+            }
         }
     }
 

@@ -129,6 +129,7 @@ object TestHooks {
             return true
         }
         if (intent.hasExtra("nb_test_media")) {
+            app.tabs.current?.let { app.extensions.sendToTab(it, org.json.JSONObject().put("type", "probe")) }
             val m = com.nothing.browse.browser.MediaHub.current
             Log.i(TAG, "media: " + (m?.let { "tab=${it.tab.url} playing=${it.playing} pos=${"%.1f".format(it.positionNow())} dur=${it.duration} video=${it.tab.videoPlaying} ${it.tab.videoW}x${it.tab.videoH} pip=${com.nothing.browse.browser.MediaHub.pipCandidate() != null}" } ?: "aucun"))
             return true
@@ -175,7 +176,7 @@ object TestHooks {
             return true
         }
         intent.getStringExtra("nb_test_download_sub")?.let { arg ->
-            val (url, lang) = arg.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "en" } }
+            val (url, lang) = arg.split(",", limit = 2).let { it[0] to it.getOrElse(1) { "en" } }
             app.scope.launch {
                 try {
                     val info = app.ytdlp.analyze(url, null, null)
@@ -190,7 +191,7 @@ object TestHooks {
             return true
         }
         intent.getStringExtra("nb_test_login_add")?.let { arg ->
-            val p = arg.split("|")
+            val p = arg.split(",")
             val now = System.currentTimeMillis()
             app.logins.normal.add(com.nothing.browse.data.LoginItem(java.util.UUID.randomUUID().toString(), p[0], null, null, p.getOrElse(1) { "" }, p.getOrElse(2) { "" }, now, now, 0))
             Log.i(TAG, "logins=${app.logins.normal.items.size}")

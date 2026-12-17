@@ -218,7 +218,7 @@ object MediaHub {
         if (!m.playing || m.tab.secret) return null
         val tm = app.tabs
         if (tm.secretMode || m.tab !== tm.current) return null
-        if (!m.tab.fullscreen && !m.tab.videoPlaying) return null
+        if (!m.tab.fullscreen && !m.tab.videoPlaying && !VIDEO_FILE.containsMatchIn(m.tab.url)) return null
         return m
     }
 
@@ -257,4 +257,6 @@ object MediaHub {
     }
 
     private const val PAUSE_KEEP_MS = 5 * 60_000L
+    /** Fichier vidéo ouvert directement dans un onglet. */
+    private val VIDEO_FILE = Regex("\\.(mp4|m4v|webm|mkv|mov|ogv)(\\?|#|$)", RegexOption.IGNORE_CASE)
 }

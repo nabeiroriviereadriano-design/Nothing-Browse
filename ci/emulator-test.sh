@@ -79,7 +79,7 @@ sleep 6
 shot 05f-galerie-outils
 
 echo "== 5d. sous-titres intégrés + lecteur"
-A shell am start -W -n "$ACT" --es nb_test_download_sub "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8|en"
+A shell am start -W -n "$ACT" --es nb_test_download_sub "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8,en"
 sleep 150
 A shell am start -W -n "$ACT" --es nb_test_screen downloads
 sleep 4
@@ -90,7 +90,7 @@ shot 05h-lecteur-sous-titres
 A shell am start -W -n "$ACT" --es nb_test_close_viewer 1
 
 echo "== 5e. mots de passe : remplissage automatique"
-A shell am start -W -n "$ACT" --es nb_test_login_add "https://the-internet.herokuapp.com|tomsmith|SuperSecretPassword!"
+A shell am start -W -n "$ACT" --es nb_test_login_add "https://the-internet.herokuapp.com,tomsmith,SuperSecretPassword!"
 sleep 2
 A shell am start -W -a android.intent.action.VIEW -d "https://the-internet.herokuapp.com/login" -n "$ACT"
 sleep 25
@@ -128,9 +128,14 @@ echo "écran ${W}x${H} densité $DENS"
 A shell input swipe $((W/2)) $((H/5)) $((W/2)) $((H*3/5)) 700
 sleep 5
 A shell am start -W -n "$ACT" --es nb_test_tabs 1
-BAR=$((H - (48 + 30) * DENS / 160))
-A shell input swipe $((W/6)) $BAR $((W*3/4)) $BAR 300
-sleep 4
+# Barre d'adresse : juste au-dessus de la barre de navigation (gestes ou 3 boutons).
+for DP in 28 76; do
+  BAR=$((H - DP * DENS / 160))
+  A shell input swipe $((W/6)) $BAR $((W*3/4)) $BAR 300
+  sleep 3
+  A shell am start -W -n "$ACT" --es nb_test_tabs 1
+  sleep 1
+done
 A shell am start -W -n "$ACT" --es nb_test_tabs 1
 shot 05m-apres-glisser
 
@@ -189,11 +194,17 @@ shot 18-normal-apres
 adb shell 'run-as com.nothing.browse.debug ls -la files/secret/downloads' > "$OUT/secret-files.txt" 2>&1 || true
 
 echo "== 6e. lecture en arrière-plan et image dans l'image"
-A shell am start -W -a android.intent.action.VIEW -d "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" -n "$ACT"
-sleep 30
-A shell am start -W -n "$ACT" --es nb_test_media_play 1
-sleep 8
-A shell am start -W -n "$ACT" --es nb_test_media 1
+for V in "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4" \
+         "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4" \
+         "https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4"; do
+  A shell am start -W -a android.intent.action.VIEW -d "$V" -n "$ACT"
+  sleep 25
+  A shell am start -W -n "$ACT" --es nb_test_media_play 1
+  sleep 6
+  A shell am start -W -n "$ACT" --es nb_test_media 1
+  sleep 2
+  if adb logcat -d -s NBTest:V | grep "media:" | tail -1 | grep -q "playing=true"; then echo "vidéo en lecture : $V"; break; fi
+done
 shot 19-video-en-lecture
 A shell input keyevent KEYCODE_HOME
 sleep 10

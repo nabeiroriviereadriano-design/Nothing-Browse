@@ -126,6 +126,10 @@
   function onAppMessage(msg) {
     if (!msg) return;
     if (msg.type === 'pip') { if (msg.on) enterPip(); else exitPip(); }
+    if (msg.type === 'probe') {
+      const v = playingVideo() || document.querySelector('video');
+      post({ type: 'probe', t: v ? v.currentTime : -1, paused: v ? v.paused : true, hidden: document.hidden });
+    }
   }
 
   // Navigation interne (sites « single page ») : on repart de zéro.
