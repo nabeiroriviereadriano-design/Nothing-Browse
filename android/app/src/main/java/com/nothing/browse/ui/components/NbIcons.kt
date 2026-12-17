@@ -95,5 +95,25 @@ object NbIcons {
     val Phone by lazy { stroke("phone", "M7.5,3 L16.5,3 L16.5,21 L7.5,21 Z M11,18 L13,18") }
     val Play by lazy { filled("play", "M8,5 L19,12 L8,19 Z") }
     val Pause by lazy { filled("pause", "M7,5 L10.5,5 L10.5,19 L7,19 Z M13.5,5 L17,5 L17,19 L13.5,19 Z") }
+    val Translate by lazy {
+        stroke(
+            "translate",
+            "M4,5 L12,5 M8,3 L8,5 M10.5,5 C10,9 7.5,12 4.5,13.5 M6.5,8.5 C7.5,10.5 9.5,12 11.5,13 " +
+                "M13,21 L16.5,12 L20,21 M14.2,18 L18.8,18",
+        )
+    }
+    val Key by lazy { stroke("key", circle(7.5f, 12f, 3.5f) + "M11,12 L20.5,12 M17.5,12 L17.5,15 M20.5,12 L20.5,14.5") }
+    val Scissors by lazy { stroke("scissors", circle(6.5f, 7f, 2.5f) + circle(6.5f, 17f, 2.5f) + "M8.6,8.4 L19.5,16.5 M8.6,15.6 L19.5,7.5") }
+    val Pip by lazy { stroke("pip", "M3,5 L21,5 L21,19 L3,19 Z M12,12 L18.5,12 L18.5,16.5 L12,16.5 Z") }
+    val Subtitles by lazy { stroke("cc", "M3,6 L21,6 L21,18 L3,18 Z M6,14.5 L10,14.5 M12,14.5 L18,14.5 M6,11 L13,11 M15,11 L18,11") }
+    val Speed by lazy { stroke("speed", "M4,17 A8,8 0 1,1 20,17 M12,13 L16,8.5 " + circle(12f, 13f, 1f)) }
+    val Archive by lazy { stroke("archive", "M4,5 L20,5 L20,9 L4,9 Z M5.5,9 L5.5,19 L18.5,19 L18.5,9 M10,13 L14,13") }
+    val Compress by lazy { stroke("compress", "M8,3.5 L8,8 L3.5,8 M16,3.5 L16,8 L20.5,8 M8,20.5 L8,16 L3.5,16 M16,20.5 L16,16 L20.5,16") }
+    val Eye by lazy {
+        stroke("eye", "M2.5,12 C5,7 9,5 12,5 C15,5 19,7 21.5,12 C19,17 15,19 12,19 C9,19 5,17 2.5,12 Z " + circle(12f, 12f, 3f))
+    }
+    val EyeOff by lazy {
+        stroke("eyeOff", "M2.5,12 C5,7 9,5 12,5 C15,5 19,7 21.5,12 C19,17 15,19 12,19 C9,19 5,17 2.5,12 Z M4,4 L20,20")
+    }
     val Grid by lazy { stroke("grid", "M5,5 L10.5,5 L10.5,10.5 L5,10.5 Z M13.5,5 L19,5 L19,10.5 L13.5,10.5 Z M5,13.5 L10.5,13.5 L10.5,19 L5,19 Z M13.5,13.5 L19,13.5 L19,19 L13.5,19 Z") }
 }

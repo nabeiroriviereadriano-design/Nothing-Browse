@@ -2,8 +2,32 @@ package com.nothing.browse.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.VideoView
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.nothing.browse.download.MediaProbe
+import com.nothing.browse.download.ToolJob
+import com.nothing.browse.download.ToolStatus
+import com.nothing.browse.ui.components.DotMatrixText
+import com.nothing.browse.ui.components.DotProgress
+import com.nothing.browse.ui.components.OutlinePill
+import com.nothing.browse.ui.components.SectionLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.media3.common.MediaItem as ExoItem
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -319,6 +343,7 @@ fun GalleryViewer(state: ViewerState) {
                         app.prompts.toast(if (lib.removeFromPhoneGallery(current)) "Retiré de la galerie du téléphone" else "Impossible de le retirer")
                     }
                     ViewerAction(NbIcons.Share, "Partager") { shareItems(ctx, listOf(current)) }
+                    if (current.kind != MediaKind.PHOTO) ViewerAction(NbIcons.Scissors, "Outils") { Nav.toolsFor = current.id }
                     current.sourceUrl?.takeIf { it.startsWith("http") }?.let { src ->
                         ViewerAction(NbIcons.Globe, "Source") {
                             Nav.viewer = null
@@ -403,44 +428,91 @@ private fun ZoomImage(item: MediaItem, onTap: () -> Unit, onZoom: (Boolean) -> U
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 private fun PlayerPage(item: MediaItem, active: Boolean, chrome: Boolean, onTap: () -> Unit) {
     val c = Nb.c
+    val ctx = LocalContext.current
     val uri: Uri? = remember(item.id) { app.library.uriOf(item) }
-    val isActive by rememberUpdatedState(active)
-    var view by remember { mutableStateOf<VideoView?>(null) }
+    val player = remember(item.id) { ExoPlayer.Builder(ctx).build() }
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(item.durationMs) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var textLangs by remember { mutableStateOf<List<String?>>(emptyList()) }
+    var subsOn by remember { mutableStateOf(item.subLang != null) }
+    var resumedAt by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(active) {
-        val v = view ?: return@LaunchedEffect
-        if (!active) { v.pause(); playing = false }
+    fun save() {
+        val d = player.duration.takeIf { it > 0 } ?: duration
+        val p = player.currentPosition
+        // Presque fini ou à peine commencé : on repartira du début.
+        app.library.setPosition(item, if (p < 3000 || (d > 0 && p > d - 5000)) 0L else p)
     }
-    LaunchedEffect(playing) {
-        while (playing) { view?.let { position = it.currentPosition.toLong() }; delay(250) }
+
+    fun applyText() {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subsOn)
+            .setPreferredTextLanguage(item.subLang)
+            .setSelectUndeterminedTextLanguage(true)
+            .build()
     }
-    DisposableEffect(item.id) { onDispose { view?.stopPlayback() } }
+
+    DisposableEffect(item.id) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (!isPlaying) save()
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY && player.duration > 0) duration = player.duration
+                if (state == Player.STATE_ENDED) { position = duration; app.library.setPosition(item, 0L) }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                textLangs = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.map { g -> g.getTrackFormat(0).language }
+                if (com.nothing.browse.BuildConfig.DEBUG) android.util.Log.i("NBTest", "lecteur ${item.title}: sous-titres=$textLangs actifs=$subsOn")
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                app.prompts.toast("Lecture impossible")
+            }
+        }
+        player.addListener(listener)
+        if (uri != null) {
+            player.setMediaItem(ExoItem.fromUri(uri))
+            applyText()
+            player.prepare()
+            val saved = item.position
+            if (saved > 3000) { player.seekTo(saved); resumedAt = saved }
+        }
+        onDispose {
+            save()
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(active) { if (active) player.play() else player.pause() }
+    LaunchedEffect(playing) { while (playing) { position = player.currentPosition; delay(250) } }
+    LaunchedEffect(resumedAt) { if (resumedAt != null) { delay(5000); resumedAt = null } }
 
     Box(
         Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTap() },
         contentAlignment = Alignment.Center,
     ) {
         if (uri != null) AndroidView(
-            factory = { ctx ->
-                VideoView(ctx).apply {
-                    setOnPreparedListener { mp ->
-                        duration = mp.duration.toLong()
-                        if (isActive) { start(); playing = true } else seekTo(1)
-                    }
-                    setOnCompletionListener { playing = false; position = duration }
-                    setOnErrorListener { _, _, _ -> playing = false; app.prompts.toast("Lecture impossible"); true }
-                    setVideoURI(uri)
-                    view = this
+            factory = { context ->
+                PlayerView(context).apply {
+                    useController = false
+                    useArtwork = false
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    setKeepContentOnPlayerReset(true)
+                    this.player = player
                 }
             },
-            modifier = Modifier.wrapContentSize(),
+            modifier = Modifier.fillMaxSize(),
         )
         if (item.kind == MediaKind.AUDIO) Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(NbIcons.Music, null, tint = c.accent, modifier = Modifier.size(64.dp))
@@ -453,19 +525,48 @@ private fun PlayerPage(item: MediaItem, active: Boolean, chrome: Boolean, onTap:
                 Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
                     .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
                     .clickable {
-                        val v = view ?: return@clickable
-                        if (v.isPlaying) { v.pause(); playing = false } else { v.start(); playing = true }
+                        if (player.isPlaying) player.pause()
+                        else {
+                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                            player.play()
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) { Icon(if (playing) NbIcons.Pause else NbIcons.Play, if (playing) "Pause" else "Lecture", tint = Color.White, modifier = Modifier.size(30.dp)) }
         }
+        resumedAt?.let { at ->
+            Row(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 70.dp).clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.7f)).padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Reprise à ${formatDuration(at / 1000.0)}", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Depuis le début", color = c.accent, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { player.seekTo(0); position = 0; resumedAt = null }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+        }
         if (chrome && duration > 0) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 96.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (textLangs.isNotEmpty()) PlayerChip(if (subsOn) "Sous-titres ✓" else "Sous-titres", subsOn) {
+                        subsOn = !subsOn
+                        applyText()
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PlayerChip(speedLabel(speed), speed != 1f) {
+                        val steps = listOf(1f, 1.25f, 1.5f, 2f, 0.5f, 0.75f)
+                        speed = steps[(steps.indexOf(speed) + 1) % steps.size]
+                        player.setPlaybackSpeed(speed)
+                    }
+                }
                 Slider(
                     value = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f),
                     onValueChange = { dragging = it },
                     onValueChangeFinished = {
-                        dragging?.let { f -> val to = (f * duration).toLong(); view?.seekTo(to.toInt()); position = to }
+                        dragging?.let { f -> val to = (f * duration).toLong(); player.seekTo(to); position = to }
                         dragging = null
                     },
                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = c.accent, inactiveTrackColor = Color(0xFF3A3A3A)),
@@ -477,5 +578,184 @@ private fun PlayerPage(item: MediaItem, active: Boolean, chrome: Boolean, onTap:
                 }
             }
         }
+    }
+}
+
+private fun speedLabel(s: Float) = (if (s % 1f == 0f) s.toInt().toString() else s.toString().replace('.', ',')) + "×"
+
+@Composable
+private fun PlayerChip(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else Color.Black.copy(alpha = 0.55f))
+            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+    ) { Text(label, color = if (on) Color.Black else Color.White, style = MaterialTheme.typography.labelMedium) }
+}
+
+// ---------------------------------------------------------------- Outils (couper, son, compresser)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ToolsSheet(item: MediaItem) {
+    val c = Nb.c
+    val tools = app.tools
+    val probe by produceState<MediaProbe?>(null, item.id) { value = withContext(Dispatchers.IO) { tools.probe(item) } }
+    var trim by remember { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = { Nav.toolsFor = null },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.surface,
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(NbIcons.Scissors, null, tint = c.accent, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                DotMatrixText("OUTILS", c.text, dot = 3.dp)
+            }
+            Text(
+                listOfNotNull(
+                    item.title,
+                    probe?.takeIf { it.hasVideo && it.shortSide > 0 }?.let { "${it.shortSide}p" },
+                    item.size.takeIf { it > 0 }?.let { formatBytes(it) },
+                ).joinToString(" · "),
+                color = c.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+            Text(
+                "Le résultat est ajouté à la galerie, l'original est conservé.",
+                color = c.textFaint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 8.dp))
+            SheetRow(NbIcons.Scissors, "Couper un passage") { trim = true }
+            if (item.kind == MediaKind.VIDEO) {
+                SheetRow(NbIcons.Music, "Extraire le son (MP3)") { tools.extractAudio(item) }
+            } else if (!item.mime.contains("mpeg")) {
+                SheetRow(NbIcons.Music, "Convertir en MP3") { tools.extractAudio(item) }
+            }
+            if (item.kind == MediaKind.VIDEO) {
+                SectionLabel("Compresser (fichier plus léger)")
+                val heights = listOf(720, 480, 360).filter { probe == null || probe!!.shortSide == 0 || it < probe!!.shortSide }
+                if (heights.isEmpty()) Text(
+                    "Vidéo déjà en petite résolution.", color = c.textDim, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) else Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    heights.forEach { h ->
+                        OutlinePill(when (h) { 720 -> "720p"; 480 -> "480p"; else -> "360p" }) { tools.compress(item, h, probe) }
+                    }
+                }
+            }
+            val jobs = tools.jobsFor(item.id)
+            if (jobs.isNotEmpty()) {
+                SectionLabel("En cours / terminés")
+                jobs.forEach { j -> ToolJobRow(j) }
+            }
+        }
+    }
+    if (trim) TrimDialog(item, probe) { trim = false }
+}
+
+@Composable
+private fun ToolJobRow(j: ToolJob) {
+    val c = Nb.c
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(j.kind.label, color = c.text, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    when (j.status) {
+                        ToolStatus.RUNNING -> "%.0f %%".format(j.progress)
+                        ToolStatus.DONE -> "Terminé · ajouté à la galerie"
+                        ToolStatus.FAILED -> "Échec : " + (j.error ?: "")
+                        ToolStatus.CANCELLED -> "Annulé"
+                    },
+                    color = if (j.status == ToolStatus.FAILED) c.danger else c.textDim, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            when (j.status) {
+                ToolStatus.RUNNING -> NbIconButton(NbIcons.Close, "Annuler", tint = c.textDim) { app.tools.cancel(j) }
+                ToolStatus.DONE -> app.library.byId(j.resultId)?.let { res ->
+                    NbIconButton(NbIcons.Play, "Voir", tint = c.accent) { Nav.toolsFor = null; Nav.openViewer(res, listOf(res)) }
+                }
+                else -> {}
+            }
+        }
+        if (j.status == ToolStatus.RUNNING) DotProgress(j.progress / 100f, Modifier.padding(top = 6.dp), dotSize = 4.dp)
+    }
+}
+
+@Composable
+private fun TrimDialog(item: MediaItem, probe: MediaProbe?, onClose: () -> Unit) {
+    val c = Nb.c
+    val total = (probe?.durationMs ?: item.durationMs).coerceAtLeast(1000L)
+    var range by remember { mutableStateOf(0f..total.toFloat()) }
+    var precise by remember { mutableStateOf(false) }
+    val video = item.kind == MediaKind.VIDEO
+    val startFrame by produceState<ImageBitmap?>(null, video, range.start.toLong() / 500) {
+        if (video) value = withContext(Dispatchers.IO) { frameAt(item, range.start.toLong()) }
+    }
+    val endFrame by produceState<ImageBitmap?>(null, video, range.endInclusive.toLong() / 500) {
+        if (video) value = withContext(Dispatchers.IO) { frameAt(item, range.endInclusive.toLong()) }
+    }
+    NbDialog(
+        "Couper", "Gardez le passage entre les deux curseurs.",
+        confirm = "Couper" to {
+            val s = range.start.toLong(); val e = range.endInclusive.toLong()
+            if (e - s < 500) app.prompts.toast("Passage trop court")
+            else { app.tools.trim(item, s, e, precise); onClose() }
+        },
+        dismiss = "Annuler" to onClose,
+        onDismiss = onClose,
+    ) {
+        if (video) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(startFrame, endFrame).forEach { f ->
+                Box(
+                    Modifier.weight(1f).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) { if (f != null) Image(f, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        RangeSlider(
+            value = range,
+            onValueChange = { range = it },
+            valueRange = 0f..total.toFloat(),
+            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surfaceHigh),
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatDuration(range.start / 1000.0), color = c.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "durée " + formatDuration((range.endInclusive - range.start) / 1000.0),
+                color = c.textDim, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(formatDuration(range.endInclusive / 1000.0), color = c.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+        }
+        if (video) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().clickable { precise = !precise }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(precise, { precise = it }, colors = CheckboxDefaults.colors(checkedColor = c.accent, uncheckedColor = c.textDim))
+                Column {
+                    Text("Coupe précise", color = c.text, style = MaterialTheme.typography.bodyMedium)
+                    Text("À l'image près, mais plus lente (vidéo réencodée)", color = c.textDim, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+private fun frameAt(item: MediaItem, ms: Long): ImageBitmap? {
+    val uri = app.library.uriOf(item) ?: return null
+    val r = android.media.MediaMetadataRetriever()
+    return try {
+        r.setDataSource(app, uri)
+        val f = if (android.os.Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 180)
+        else r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        f?.asImageBitmap()
+    } catch (e: Exception) {
+        null
+    } finally {
+        runCatching { r.release() }
     }
 }

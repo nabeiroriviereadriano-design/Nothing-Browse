@@ -40,6 +40,11 @@ import com.nothing.browse.ui.screens.SettingsScreen
 import com.nothing.browse.ui.screens.TabsScreen
 import com.nothing.browse.ui.screens.UpdateDialog
 import com.nothing.browse.ui.screens.UrlEditor
+import com.nothing.browse.ui.screens.BackupScreen
+import com.nothing.browse.ui.screens.PasswordsScreen
+import com.nothing.browse.ui.screens.ToolsSheet
+import com.nothing.browse.ui.screens.TranslateSheet
+import com.nothing.browse.ui.screens.TranslationModelsSheet
 import com.nothing.browse.ui.theme.Nb
 
 @Composable
@@ -51,6 +56,8 @@ fun AppRoot() {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         // Le navigateur reste toujours composé : la page garde son état sous les autres écrans.
         BrowserScreen()
+        // Petite fenêtre (image dans l'image) : la page seule, sans barres ni panneaux.
+        if (Nav.pip) return@Box
 
         AnimatedVisibility(Nav.editingUrl, enter = fadeIn(), exit = fadeOut()) { UrlEditor(tm.current) }
 
@@ -69,6 +76,8 @@ fun AppRoot() {
                     Screen.BOOKMARKS -> BookmarksScreen()
                     Screen.HISTORY -> HistoryScreen()
                     Screen.SETTINGS -> SettingsScreen()
+                    Screen.PASSWORDS -> PasswordsScreen()
+                    Screen.BACKUP -> BackupScreen()
                     Screen.BROWSER -> {}
                 }
             }
@@ -80,6 +89,9 @@ fun AppRoot() {
         if (!locked && !vault.showSetup) {
             // Nouvelle ouverture = nouvelle visionneuse (position de départ respectée).
             Nav.viewer?.let { v -> key(v) { GalleryViewer(v) } }
+            Nav.toolsFor?.let { id -> app.library.byId(id)?.let { ToolsSheet(it) } ?: run { Nav.toolsFor = null } }
+            Nav.translateFor?.let { id -> tm.byId(id)?.let { TranslateSheet(it) } ?: run { Nav.translateFor = null } }
+            if (Nav.translationModels) TranslationModelsSheet()
             if (Nav.menuOpen) MenuSheet(tm.current)
             Nav.analysis?.let { DownloadSheet(it) }
             ContextMenuHost()
@@ -103,11 +115,16 @@ fun AppRoot() {
             tm.secretMode && !vault.unlocked -> activity?.moveTaskToBack(true)
             app.prompts.contextMenu != null -> app.prompts.contextMenu = null
             Nav.analysis != null -> Nav.closeDownload()
+            Nav.toolsFor != null -> Nav.toolsFor = null
+            Nav.translateFor != null -> Nav.translateFor = null
+            Nav.translationModels -> Nav.translationModels = false
             Nav.viewer != null -> Nav.viewer = null
             Nav.screen == Screen.GALLERY && Nav.gallerySelection.isNotEmpty() -> Nav.gallerySelection.clear()
             Nav.menuOpen -> Nav.menuOpen = false
             Nav.editingUrl -> Nav.editingUrl = false
             Nav.findOpen -> { Nav.findOpen = false; tab?.session?.finder?.clear() }
+            Nav.screen == Screen.PASSWORDS && !tm.secretMode -> Nav.screen = Screen.SETTINGS
+            Nav.screen == Screen.BACKUP && !Nav.backupFromSecret -> Nav.screen = Screen.SETTINGS
             Nav.screen != Screen.BROWSER -> Nav.screen = Screen.BROWSER
             tab != null && tm.back(tab) -> {}
             else -> activity?.moveTaskToBack(true)

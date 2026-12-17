@@ -34,7 +34,7 @@ object SessionDelegates {
             ) {
                 // about:blank : page transitoire à l'ouverture d'une session, jamais affichée.
                 if (url == null || url == "about:blank") return
-                if (pageKey(url) != pageKey(tab.url)) tab.media.clear()
+                if (pageKey(url) != pageKey(tab.url)) { tab.media.clear(); Translations.reset(tab); tab.videoPlaying = false }
                 tab.url = url
                 tab.showHome = false
             }
@@ -147,6 +147,8 @@ object SessionDelegates {
 
         session.permissionDelegate = SitePermissions(app, tab)
         session.promptDelegate = GeckoPrompts(app, tab)
+        MediaHub.attach(tab, session)
+        Translations.attach(tab, session)
     }
 
     fun isXpi(uri: String): Boolean {

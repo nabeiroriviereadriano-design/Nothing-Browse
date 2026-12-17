@@ -112,6 +112,125 @@ object TestHooks {
             app.scope.launch { val m = app.ytdlp.update(); Log.i(TAG, "update: $m"); app.prompts.toast(m) }
             return true
         }
+        intent.getStringExtra("nb_test_pref")?.let { kv ->
+            val (k, v) = kv.split("=", limit = 2).let { it[0] to it.getOrElse(1) { "" }.toBoolean() }
+            app.prefs.update {
+                when (k) {
+                    "backgroundPlay" -> it.copy(backgroundPlay = v)
+                    "pipAuto" -> it.copy(pipAuto = v)
+                    "toolbarTop" -> it.copy(toolbarTop = v)
+                    "swipeTabs" -> it.copy(swipeTabs = v)
+                    "pullToRefresh" -> it.copy(pullToRefresh = v)
+                    else -> it
+                }
+            }
+            com.nothing.browse.browser.MediaHub.refresh()
+            Log.i(TAG, "pref $k=$v")
+            return true
+        }
+        if (intent.hasExtra("nb_test_media")) {
+            val m = com.nothing.browse.browser.MediaHub.current
+            Log.i(TAG, "media: " + (m?.let { "tab=${it.tab.url} playing=${it.playing} pos=${"%.1f".format(it.positionNow())} dur=${it.duration} video=${it.tab.videoPlaying} ${it.tab.videoW}x${it.tab.videoH} pip=${com.nothing.browse.browser.MediaHub.pipCandidate() != null}" } ?: "aucun"))
+            return true
+        }
+        if (intent.hasExtra("nb_test_media_play")) { com.nothing.browse.browser.MediaHub.play(); return true }
+        if (intent.hasExtra("nb_test_media_stop")) { com.nothing.browse.browser.MediaHub.stopAll(); return true }
+        if (intent.hasExtra("nb_test_pip")) {
+            val ok = com.nothing.browse.browser.ActivityBridge.enterPip?.invoke()
+            Log.i(TAG, "pip: $ok")
+            return true
+        }
+        intent.getStringExtra("nb_test_translate")?.let { to ->
+            val t = app.tabs.current ?: return true
+            app.scope.launch {
+                com.nothing.browse.browser.Translations.load()
+                Log.i(TAG, "translate: supported=${com.nothing.browse.browser.Translations.supported} page=${t.pageLang}")
+                com.nothing.browse.browser.Translations.translate(t, t.pageLang?.substringBefore('-') ?: "en", to)
+                repeat(40) {
+                    kotlinx.coroutines.delay(3000)
+                    if (!t.translating) {
+                        Log.i(TAG, "translate: done to=${t.translatedTo} error=${t.translateError}")
+                        return@launch
+                    }
+                }
+                Log.i(TAG, "translate: toujours en cours to=${t.translatedTo}")
+            }
+            return true
+        }
+        intent.getStringExtra("nb_test_tool")?.let { what ->
+            val item = app.library.visible(app.tabs.secretMode, com.nothing.browse.download.MediaKind.VIDEO).firstOrNull()
+            if (item == null) { Log.i(TAG, "tool: aucune vidéo"); return true }
+            when (what) {
+                "audio" -> app.tools.extractAudio(item)
+                "trim" -> app.tools.trim(item, 1000, 6000, precise = false)
+                "trim_precise" -> app.tools.trim(item, 1000, 6000, precise = true)
+                else -> app.tools.compress(item, what.toIntOrNull() ?: 360, app.tools.probe(item))
+            }
+            app.scope.launch {
+                val job = app.tools.jobs.first()
+                while (job.status == com.nothing.browse.download.ToolStatus.RUNNING) kotlinx.coroutines.delay(1000)
+                val res = app.library.byId(job.resultId)
+                Log.i(TAG, "tool $what: ${job.status} ${job.error ?: ""} -> ${res?.title} ${res?.mime} ${res?.size}")
+            }
+            return true
+        }
+        intent.getStringExtra("nb_test_download_sub")?.let { arg ->
+            val (url, lang) = arg.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "en" } }
+            app.scope.launch {
+                try {
+                    val info = app.ytdlp.analyze(url, null, null)
+                    Log.i(TAG, "subs=${info.subtitles.map { it.lang + (if (it.auto) "*" else "") }}")
+                    val opt = info.options.filter { it.height != null && it.key != "best" }.minByOrNull { it.height!! } ?: info.options.first()
+                    val sub = info.subtitles.firstOrNull { it.lang == lang } ?: info.subtitles.firstOrNull()
+                    app.downloads.enqueueMedia(info, opt, url, false, emptyList(), sub = sub)
+                } catch (e: Throwable) {
+                    Log.e(TAG, "sous-titres", e)
+                }
+            }
+            return true
+        }
+        intent.getStringExtra("nb_test_login_add")?.let { arg ->
+            val p = arg.split("|")
+            val now = System.currentTimeMillis()
+            app.logins.normal.add(com.nothing.browse.data.LoginItem(java.util.UUID.randomUUID().toString(), p[0], null, null, p.getOrElse(1) { "" }, p.getOrElse(2) { "" }, now, now, 0))
+            Log.i(TAG, "logins=${app.logins.normal.items.size}")
+            return true
+        }
+        if (intent.hasExtra("nb_test_logins")) {
+            app.logins.normal.ensureLoaded()
+            Log.i(TAG, "logins=${app.logins.normal.items.map { it.host + ":" + it.username }}")
+            return true
+        }
+        if (intent.hasExtra("nb_test_login_clear")) {
+            app.logins.normal.ensureLoaded()
+            app.logins.normal.items.toList().forEach { app.logins.normal.remove(it) }
+            Log.i(TAG, "logins effacés")
+            return true
+        }
+        intent.getStringExtra("nb_test_backup")?.let { pass ->
+            val f = java.io.File(app.getExternalFilesDir(null), "test.nbbackup")
+            app.scope.launch {
+                val parts = setOf("bookmarks", "settings", "extensions", "passwords", "tabs", "gallery")
+                val m = app.backup.export(android.net.Uri.fromFile(f), pass, parts)
+                Log.i(TAG, "backup: $m size=${f.length()}")
+            }
+            return true
+        }
+        intent.getStringExtra("nb_test_restore")?.let { pass ->
+            val f = java.io.File(app.getExternalFilesDir(null), "test.nbbackup")
+            app.scope.launch {
+                val u = android.net.Uri.fromFile(f)
+                val s = runCatching { app.backup.inspect(u, pass) }
+                Log.i(TAG, "inspect: ${s.getOrNull() ?: s.exceptionOrNull()?.message}")
+                if (s.isSuccess) Log.i(TAG, "restore: " + app.backup.restore(u, pass, s.getOrThrow().parts))
+            }
+            return true
+        }
+        if (intent.hasExtra("nb_test_tabs")) {
+            val list = app.tabs.visible(false)
+            Log.i(TAG, "tabs: ${list.indexOf(app.tabs.current) + 1}/${list.size} ${app.tabs.current?.url}")
+            return true
+        }
         intent.getStringExtra("nb_test_screen")?.let { name ->
             Nav.closeDownload()
             Nav.open(Screen.entries.firstOrNull { it.name.equals(name, true) } ?: Screen.BROWSER)

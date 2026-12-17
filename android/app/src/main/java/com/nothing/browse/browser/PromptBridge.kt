@@ -62,6 +62,22 @@ sealed class UiPrompt {
 
     class ColorPick(val default: String?, val onResult: (String?) -> Unit) : UiPrompt()
 
+    /** « Enregistrer le mot de passe ? » ; résultat : identifiant retenu, ou null. */
+    class LoginSave(
+        val host: String,
+        val username: String,
+        val password: String,
+        val update: Boolean,
+        val onResult: (action: LoginAction, username: String) -> Unit,
+    ) : UiPrompt()
+
+    /** Choix du compte à utiliser sur un formulaire de connexion. */
+    class LoginSelect(
+        val host: String,
+        val choices: List<Pair<String, String>>, // (identifiant, détail)
+        val onResult: (Int?) -> Unit,
+    ) : UiPrompt()
+
     class ExtensionInstall(
         val name: String,
         val version: String,
@@ -71,6 +87,8 @@ sealed class UiPrompt {
         val onResult: (allow: Boolean, allowPrivate: Boolean) -> Unit,
     ) : UiPrompt()
 }
+
+enum class LoginAction { SAVE, NEVER, LATER }
 
 data class ContextMenuData(
     val tabId: Long,
@@ -113,4 +131,6 @@ object ActivityBridge {
     var pickFiles: ((mimeTypes: Array<String>, multiple: Boolean, cb: (List<Uri>?) -> Unit) -> Unit)? = null
     var requestPermissions: ((perms: Array<String>, cb: (Boolean) -> Unit) -> Unit)? = null
     var onFullscreen: ((Boolean) -> Unit)? = null
+    /** Passe en image dans l'image ; false si impossible. */
+    var enterPip: (() -> Boolean)? = null
 }

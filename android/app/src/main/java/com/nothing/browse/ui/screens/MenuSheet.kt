@@ -145,8 +145,16 @@ fun MenuSheet(tab: Tab?) {
             MenuRow(NbIcons.Download, "Téléchargements", if (active > 0) "$active en cours" else null) { Nav.open(Screen.DOWNLOADS) }
             MenuRow(NbIcons.Gallery, "Galerie") { Nav.open(Screen.GALLERY) }
             MenuRow(NbIcons.Extension, "Extensions") { Nav.open(Screen.EXTENSIONS) }
+            MenuRow(NbIcons.Key, "Mots de passe") { Nav.open(Screen.PASSWORDS) }
             if (web) {
                 MenuRow(NbIcons.Search, "Rechercher dans la page") { Nav.menuOpen = false; Nav.findOpen = true }
+                MenuRow(NbIcons.Translate, "Traduire la page", tab!!.translatedTo?.let { "traduite" }) {
+                    Nav.menuOpen = false; Nav.translateFor = tab.id
+                }
+                if (com.nothing.browse.browser.MediaHub.pipCandidate()?.tab === tab) MenuRow(NbIcons.Pip, "Image dans l'image") {
+                    Nav.menuOpen = false
+                    if (com.nothing.browse.browser.ActivityBridge.enterPip?.invoke() != true) app.prompts.toast("Image dans l'image indisponible")
+                }
                 MenuRow(NbIcons.Desktop, if (tab!!.desktop) "Version mobile du site" else "Version ordinateur du site") {
                     Nav.menuOpen = false; tm.setDesktop(tab, !tab.desktop)
                 }

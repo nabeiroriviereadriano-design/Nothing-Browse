@@ -1,11 +1,21 @@
 package com.nothing.browse
 
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.app.SearchManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
+import androidx.lifecycle.Lifecycle
+import com.nothing.browse.browser.MediaHub
+import com.nothing.browse.browser.MediaPlaybackService
+import org.json.JSONObject
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -46,6 +56,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         bindBridge()
+        MediaHub.onChanged = { updatePip() }
         handleIntent(intent)
         setContent {
             val s by app.prefs.settings.collectAsState()
@@ -95,6 +106,74 @@ class MainActivity : FragmentActivity() {
             try { perms.launch(p) } catch (e: Exception) { pendingPerms = null; cb(false) }
         }
         ActivityBridge.onFullscreen = { on -> setFullscreen(on) }
+        ActivityBridge.enterPip = { enterPip() }
+    }
+
+    // ---- Image dans l'image ----
+
+    private fun pipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        val m = MediaHub.pipCandidate()
+        val tab = m?.tab ?: app.tabs.current
+        val w = tab?.videoW ?: 0
+        val h = tab?.videoH ?: 0
+        var ratio = if (w > 0 && h > 0) Rational(w, h) else Rational(16, 9)
+        // Android refuse les formats plus allongés que 2,39:1.
+        val f = ratio.toFloat()
+        if (f > 2.39f) ratio = Rational(239, 100) else if (f < 1 / 2.39f) ratio = Rational(100, 239)
+        val playing = (m ?: MediaHub.current)?.playing == true
+        val action = RemoteAction(
+            Icon.createWithResource(this, if (playing) R.drawable.ic_np_pause else R.drawable.ic_np_play),
+            if (playing) "Pause" else "Lecture", if (playing) "Pause" else "Lecture",
+            MediaPlaybackService.command(this, MediaPlaybackService.ACT_TOGGLE),
+        )
+        val b = PictureInPictureParams.Builder().setAspectRatio(ratio).setActions(listOf(action))
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Android 12+ : passage automatique en petite fenêtre en quittant l'appli.
+            b.setAutoEnterEnabled(app.prefs.settings.value.pipAuto && m != null)
+            b.setSeamlessResizeEnabled(false)
+        }
+        return b.build()
+    }
+
+    private fun updatePip() {
+        if (Build.VERSION.SDK_INT < 26) return
+        runCatching { pipParams()?.let { setPictureInPictureParams(it) } }
+    }
+
+    private fun enterPip(): Boolean {
+        if (Build.VERSION.SDK_INT < 26 || MediaHub.pipCandidate() == null) return false
+        return runCatching { enterPictureInPictureMode(pipParams()!!) }.getOrDefault(false)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android 8 à 11 : pas de passage automatique, on le déclenche ici.
+        if (Build.VERSION.SDK_INT in 26..30 && app.prefs.settings.value.pipAuto) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Nav.pip = isInPictureInPictureMode
+        MediaHub.setPip(isInPictureInPictureMode)
+        if (BuildConfig.DEBUG) android.util.Log.i("NBTest", "image dans l'image : $isInPictureInPictureMode")
+        val tab = app.tabs.current
+        // Vidéo hors plein écran : le script de la page l'agrandit à toute la fenêtre.
+        if (tab != null && !tab.fullscreen) {
+            app.extensions.sendToTab(tab, JSONObject().put("type", "pip").put("on", isInPictureInPictureMode))
+        }
+        if (isInPictureInPictureMode) {
+            Nav.menuOpen = false
+            Nav.editingUrl = false
+            Nav.findOpen = false
+        } else {
+            // Fenêtre fermée (croix ou glissée hors de l'écran) : la lecture s'arrête.
+            window.decorView.postDelayed({
+                val shown = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (!shown) MediaHub.pauseAll()
+                MediaHub.setVisible(shown)
+            }, 600)
+        }
     }
 
     private fun setFullscreen(on: Boolean) {
@@ -148,12 +227,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        MediaHub.setVisible(true)
         // Délai de verrouillage automatique dépassé pendant l'absence.
         if (app.vault.onForeground()) app.tabs.onSecretLocked()
     }
 
     override fun onStop() {
         super.onStop()
+        if (!(Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode)) MediaHub.setVisible(false)
         app.vault.onBackground()
         if (!app.vault.unlocked) app.tabs.onSecretLocked()
     }
@@ -175,6 +256,8 @@ class MainActivity : FragmentActivity() {
             ActivityBridge.pickFiles = null
             ActivityBridge.requestPermissions = null
             ActivityBridge.onFullscreen = null
+            ActivityBridge.enterPip = null
+            MediaHub.onChanged = null
         }
         super.onDestroy()
     }

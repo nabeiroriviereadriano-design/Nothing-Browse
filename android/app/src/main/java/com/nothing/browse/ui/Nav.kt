@@ -9,7 +9,7 @@ import com.nothing.browse.browser.Tab
 import com.nothing.browse.download.Analysis
 import com.nothing.browse.download.MediaItem
 
-enum class Screen { BROWSER, TABS, DOWNLOADS, GALLERY, EXTENSIONS, BOOKMARKS, HISTORY, SETTINGS }
+enum class Screen { BROWSER, TABS, DOWNLOADS, GALLERY, EXTENSIONS, BOOKMARKS, HISTORY, SETTINGS, PASSWORDS, BACKUP }
 
 /** Visionneuse plein écran : liste d'éléments de la galerie et position de départ. */
 data class ViewerState(val ids: List<Long>, val start: Int)
@@ -23,6 +23,16 @@ object Nav {
     var analysis by mutableStateOf<Analysis?>(null)
     var tabsPrivate by mutableStateOf(false)
     var viewer by mutableStateOf<ViewerState?>(null)
+    /** Appli affichée en petite fenêtre (image dans l'image) : la page seule. */
+    var pip by mutableStateOf(false)
+    /** Fenêtre « Traduire » ouverte pour cet onglet. */
+    var translateFor by mutableStateOf<Long?>(null)
+    /** Gestion des langues de traduction téléchargées. */
+    var translationModels by mutableStateOf(false)
+    /** Écran Sauvegarde ouvert depuis les réglages de l'espace secret. */
+    var backupFromSecret by mutableStateOf(false)
+    /** Outils vidéo ouverts pour cet élément de la galerie. */
+    var toolsFor by mutableStateOf<Long?>(null)
     /** Sélection multiple dans la galerie. */
     val gallerySelection = mutableStateListOf<Long>()
 

@@ -62,6 +62,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.nothing.browse.app
 import com.nothing.browse.browser.ChoiceItem
 import com.nothing.browse.browser.ContextMenuData
+import com.nothing.browse.browser.LoginAction
 import com.nothing.browse.browser.UiPrompt
 import com.nothing.browse.download.formatBytes
 import com.nothing.browse.ui.Nav
@@ -224,6 +225,67 @@ fun PromptHost() {
         is UiPrompt.Choice -> ChoiceDialog(p)
         is UiPrompt.ColorPick -> ColorDialog(p)
         is UiPrompt.ExtensionInstall -> InstallDialog(p)
+        is UiPrompt.LoginSave -> LoginSaveDialog(p)
+        is UiPrompt.LoginSelect -> LoginSelectDialog(p)
+    }
+}
+
+@Composable
+private fun LoginSaveDialog(p: UiPrompt.LoginSave) {
+    val c = Nb.c
+    val bridge = app.prompts
+    var user by remember(p.id) { mutableStateOf(p.username) }
+    var show by remember(p.id) { mutableStateOf(false) }
+    NbDialog(
+        if (p.update) "Mettre à jour le mot de passe ?" else "Enregistrer le mot de passe ?",
+        p.host + (if (app.tabs.secretMode) " · coffre de l'espace secret" else ""),
+        confirm = (if (p.update) "Mettre à jour" else "Enregistrer") to { bridge.done(p); p.onResult(LoginAction.SAVE, user) },
+        dismiss = "Plus tard" to { bridge.done(p); p.onResult(LoginAction.LATER, user) },
+        onDismiss = { bridge.done(p); p.onResult(LoginAction.LATER, user) },
+    ) {
+        NbField(user, { user = it }, "Identifiant")
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (show) p.password else "•".repeat(p.password.length.coerceIn(6, 16)),
+                color = c.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                if (show) NbIcons.EyeOff else NbIcons.Eye, if (show) "Masquer" else "Afficher", tint = c.textDim,
+                modifier = Modifier.size(36.dp).clip(CircleShape).clickable { show = !show }.padding(7.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        if (!p.update) TextButton(onClick = { bridge.done(p); p.onResult(LoginAction.NEVER, user) }) {
+            Text("Jamais pour ce site", color = c.textDim)
+        }
+    }
+}
+
+@Composable
+private fun LoginSelectDialog(p: UiPrompt.LoginSelect) {
+    val c = Nb.c
+    val bridge = app.prompts
+    NbDialog(
+        "Se connecter à ${p.host}", "Compte à utiliser :",
+        confirm = "Annuler" to { bridge.done(p); p.onResult(null) },
+        onDismiss = { bridge.done(p); p.onResult(null) },
+    ) {
+        p.choices.forEachIndexed { i, (name, detail) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { bridge.done(p); p.onResult(i) }
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(NbIcons.Key, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = c.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, color = c.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
+        }
     }
 }
 

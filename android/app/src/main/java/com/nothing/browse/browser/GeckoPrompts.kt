@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import com.nothing.browse.NothingBrowseApp
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
@@ -235,6 +236,55 @@ class GeckoPrompts(private val app: NothingBrowseApp, private val tab: Tab?) : P
         val r = GeckoResult<PromptResponse>()
         present(prompt, UiPrompt.Confirm("Envoyer le dossier ?", "Tous les fichiers de « ${prompt.directoryName.orEmpty()} » seront envoyés au site.", "Envoyer", "Annuler") { ok ->
             r.complete(prompt.confirm(if (ok == true) AllowOrDeny.ALLOW else AllowOrDeny.DENY))
+        })
+        return r
+    }
+
+    override fun onLoginSave(
+        session: GeckoSession,
+        request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>,
+    ): GeckoResult<PromptResponse>? {
+        val opt = request.options.firstOrNull() ?: return GeckoResult.fromValue(request.dismiss())
+        val e = opt.value
+        val t = tab
+        if (t == null || t.private || !app.prefs.settings.value.savePasswords) return GeckoResult.fromValue(request.dismiss())
+        val vault = app.logins.vault(t.secret)
+        val host = hostOf(e.origin).ifBlank { e.origin }
+        if (vault.isNever(host)) return GeckoResult.fromValue(request.dismiss())
+        val existing = vault.find(e.origin, e.username)
+        if (existing != null && existing.password == e.password) return GeckoResult.fromValue(request.dismiss())
+        val r = GeckoResult<PromptResponse>()
+        present(request, UiPrompt.LoginSave(host, e.username, e.password, update = existing != null) { action, user ->
+            when (action) {
+                LoginAction.SAVE -> {
+                    val entry = Autocomplete.LoginEntry.Builder().guid(existing?.guid ?: e.guid).origin(e.origin)
+                        .formActionOrigin(e.formActionOrigin).httpRealm(e.httpRealm).username(user).password(e.password).build()
+                    app.logins.saveFromPrompt(entry, t.secret)
+                    bridge.toast("Mot de passe enregistré")
+                    r.complete(request.confirm(Autocomplete.LoginSaveOption(entry)))
+                }
+                LoginAction.NEVER -> { vault.setNever(host, true); r.complete(request.dismiss()) }
+                LoginAction.LATER -> r.complete(request.dismiss())
+            }
+        })
+        return r
+    }
+
+    override fun onLoginSelect(
+        session: GeckoSession,
+        request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>,
+    ): GeckoResult<PromptResponse>? {
+        val opts = request.options
+        if (opts.isEmpty()) return GeckoResult.fromValue(request.dismiss())
+        val r = GeckoResult<PromptResponse>()
+        val host = hostOf(opts[0].value.origin).ifBlank { origin() }
+        val choices = opts.map { o ->
+            val generated = o.hint and Autocomplete.SelectOption.Hint.GENERATED != 0
+            if (generated) "Mot de passe fort suggéré" to "Créé par Nothing Browse, enregistré si vous l'utilisez"
+            else o.value.username.ifBlank { "(sans identifiant)" } to "•".repeat(o.value.password.length.coerceIn(6, 12))
+        }
+        present(request, UiPrompt.LoginSelect(host, choices) { i ->
+            r.complete(if (i == null) request.dismiss() else request.confirm(opts[i]))
         })
         return r
     }

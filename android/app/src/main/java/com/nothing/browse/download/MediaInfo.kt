@@ -1,6 +1,7 @@
 package com.nothing.browse.download
 
 import org.json.JSONObject
+import java.util.Locale
 
 /** Une qualité proposée à l'utilisateur. */
 data class QualityOption(
@@ -17,6 +18,9 @@ data class QualityOption(
     val audioOnly get() = audioFormat != null
 }
 
+/** Sous-titres proposés par le site ([auto] : générés automatiquement). */
+data class SubTrack(val lang: String, val label: String, val auto: Boolean)
+
 data class MediaInfo(
     val sourceUrl: String,
     val referer: String?,
@@ -26,6 +30,7 @@ data class MediaInfo(
     val extractor: String,
     val isLive: Boolean,
     val options: List<QualityOption>,
+    val subtitles: List<SubTrack> = emptyList(),
 )
 
 private data class Fmt(
@@ -120,6 +125,7 @@ object MediaParser {
         }
 
         return MediaInfo(
+            subtitles = parseSubs(o),
             sourceUrl = sourceUrl,
             referer = referer,
             title = o.optString("title").ifBlank { o.optString("id").ifBlank { "Vidéo" } },
@@ -129,6 +135,37 @@ object MediaParser {
             isLive = o.optBoolean("is_live", false),
             options = options,
         )
+    }
+
+    private val IGNORED_SUBS = setOf("live_chat", "danmaku", "rechat", "comments")
+
+    /** Langue lisible en français : « fr » → « Français », « en-orig » → « Anglais (original) ». */
+    fun langLabel(code: String): String {
+        val orig = code.endsWith("-orig")
+        val tag = code.removeSuffix("-orig")
+        val l = Locale.forLanguageTag(tag)
+        val name = l.getDisplayName(Locale.FRENCH).ifBlank { tag }.replaceFirstChar { it.titlecase(Locale.FRENCH) }
+        return if (orig) "$name (original)" else name
+    }
+
+    private fun parseSubs(o: JSONObject): List<SubTrack> {
+        val user = Locale.getDefault().language
+        fun base(k: String) = k.removeSuffix("-orig").substringBefore('-').lowercase()
+        val manual = ArrayList<SubTrack>()
+        o.optJSONObject("subtitles")?.let { subs ->
+            subs.keys().forEach { k -> if (k !in IGNORED_SUBS && (subs.optJSONArray(k)?.length() ?: 0) > 0) manual += SubTrack(k, langLabel(k), false) }
+        }
+        val auto = ArrayList<SubTrack>()
+        o.optJSONObject("automatic_captions")?.let { subs ->
+            // Des dizaines de traductions automatiques : on garde l'original, le français et l'anglais.
+            subs.keys().forEach { k ->
+                if (k in IGNORED_SUBS || (subs.optJSONArray(k)?.length() ?: 0) == 0) return@forEach
+                val keep = k.endsWith("-orig") || base(k) == user || base(k) == "en" || base(k) == "fr"
+                if (keep && manual.none { it.lang == k }) auto += SubTrack(k, langLabel(k) + " · auto", true)
+            }
+        }
+        val order = compareBy<SubTrack> { if (base(it.lang) == user) 0 else if (base(it.lang) == "en") 1 else 2 }.thenBy { it.label }
+        return manual.sortedWith(order).take(14) + auto.sortedWith(order).take(4)
     }
 
     private fun estimate(v: Fmt?, a: Fmt?): Long? {

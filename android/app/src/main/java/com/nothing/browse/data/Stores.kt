@@ -67,6 +67,19 @@ class HistoryStore(context: Context, fileName: String = "history.json") {
     }
 
     fun remove(e: HistoryEntry) { items.remove(e); persist() }
+
+    /** Ajoute les visites d'une sauvegarde (les plus récentes gardées). */
+    fun merge(a: JSONArray) {
+        val seen = items.mapTo(HashSet()) { it.url }
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val u = o.optString("u")
+            if (u.isNotBlank() && seen.add(u)) items += HistoryEntry(u, o.optString("t"), o.optLong("d"))
+        }
+        val sorted = items.sortedByDescending { it.time }.take(MAX)
+        items.clear(); items.addAll(sorted)
+        persist()
+    }
     fun wipe() { items.clear(); json.cancel(); file.delete() }
     fun clear() { items.clear(); persist() }
 
@@ -123,6 +136,17 @@ class BookmarkStore(context: Context, fileName: String = "bookmarks.json") {
     }
 
     fun remove(b: Bookmark) { items.remove(b); persist() }
+
+    /** Ajoute les favoris d'une sauvegarde absents d'ici. */
+    fun merge(a: JSONArray) {
+        val seen = items.mapTo(HashSet()) { it.url }
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val u = o.optString("u")
+            if (u.isNotBlank() && seen.add(u)) items += Bookmark(u, o.optString("t"), o.optLong("d"), o.optBoolean("p"))
+        }
+        persist()
+    }
     fun wipe() { items.clear(); json.cancel(); file.delete() }
 
     fun search(q: String, limit: Int = 5): List<Bookmark> {

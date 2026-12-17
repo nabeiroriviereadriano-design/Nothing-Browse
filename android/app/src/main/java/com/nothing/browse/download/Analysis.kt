@@ -100,7 +100,7 @@ class Analysis(
         }
     }
 
-    fun choose(source: SourceState, option: QualityOption): DownloadJob? {
+    fun choose(source: SourceState, option: QualityOption, sub: SubTrack? = null): DownloadJob? {
         val info = source.info ?: return null
         return app.downloads.enqueueMedia(
             info.copy(title = info.title.ifBlank { pageTitle }),
@@ -110,6 +110,7 @@ class Analysis(
             cookieUrls,
             secret,
             cookieStore,
+            sub,
         )
     }
 

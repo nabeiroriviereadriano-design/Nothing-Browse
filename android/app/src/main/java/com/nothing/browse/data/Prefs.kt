@@ -51,7 +51,24 @@ data class Settings(
     val showMediaBadge: Boolean = true,
     /** Copier aussi chaque téléchargement dans la galerie du téléphone (espace normal). */
     val autoPhoneGallery: Boolean = false,
+    /** Le son continue appli quittée ou écran éteint. */
+    val backgroundPlay: Boolean = true,
+    /** Vidéo en lecture → petite fenêtre (image dans l'image) en quittant l'appli. */
+    val pipAuto: Boolean = true,
+    /** Barre d'adresse en haut (sinon en bas, mode une main). */
+    val toolbarTop: Boolean = false,
+    /** Glisser sur la barre d'adresse pour changer d'onglet. */
+    val swipeTabs: Boolean = true,
+    /** Tirer la page vers le bas pour l'actualiser. */
+    val pullToRefresh: Boolean = true,
+    /** Icône de traduction quand la page est dans une autre langue. */
+    val offerTranslate: Boolean = true,
+    /** Proposer d'enregistrer les mots de passe et remplir les formulaires. */
+    val savePasswords: Boolean = true,
 )
+
+/** Valeurs internes propres à l'installation : jamais restaurées depuis une sauvegarde. */
+private val NOT_RESTORED = setOf("last_ytdlp_update", "ytdlp_version", "library_migrated", "first_run_done")
 
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -78,6 +95,31 @@ class Prefs(context: Context) {
     var libraryMigrated: Boolean
         get() = sp.getBoolean("library_migrated", false)
         set(v) = sp.edit().putBoolean("library_migrated", v).apply()
+
+    /** Dernière langue de sous-titres choisie ("" : aucun). */
+    var subtitleLang: String
+        get() = sp.getString("subtitle_lang", "") ?: ""
+        set(v) = sp.edit().putString("subtitle_lang", v).apply()
+
+    /** Toutes les valeurs (sauvegarde chiffrée). */
+    fun exportAll(): Map<String, *> = sp.all
+
+    /** Restaure les réglages d'une sauvegarde. */
+    fun importAll(values: org.json.JSONObject) {
+        val e = sp.edit()
+        values.keys().forEach { k ->
+            if (k in NOT_RESTORED) return@forEach
+            when (val v = values.get(k)) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Double -> e.putFloat(k, v.toFloat())
+                is String -> e.putString(k, v)
+            }
+        }
+        e.commit()
+        _settings.value = load()
+    }
 
     var firstRunDone: Boolean
         get() = sp.getBoolean("first_run_done", false)
@@ -106,6 +148,13 @@ class Prefs(context: Context) {
             autoUpdateCheck = sp.getBoolean("autoUpdateCheck", d.autoUpdateCheck),
             showMediaBadge = sp.getBoolean("showMediaBadge", d.showMediaBadge),
             autoPhoneGallery = sp.getBoolean("autoPhoneGallery", d.autoPhoneGallery),
+            backgroundPlay = sp.getBoolean("backgroundPlay", d.backgroundPlay),
+            pipAuto = sp.getBoolean("pipAuto", d.pipAuto),
+            toolbarTop = sp.getBoolean("toolbarTop", d.toolbarTop),
+            swipeTabs = sp.getBoolean("swipeTabs", d.swipeTabs),
+            pullToRefresh = sp.getBoolean("pullToRefresh", d.pullToRefresh),
+            offerTranslate = sp.getBoolean("offerTranslate", d.offerTranslate),
+            savePasswords = sp.getBoolean("savePasswords", d.savePasswords),
         )
     }
 
@@ -130,6 +179,13 @@ class Prefs(context: Context) {
             .putBoolean("autoUpdateCheck", s.autoUpdateCheck)
             .putBoolean("showMediaBadge", s.showMediaBadge)
             .putBoolean("autoPhoneGallery", s.autoPhoneGallery)
+            .putBoolean("backgroundPlay", s.backgroundPlay)
+            .putBoolean("pipAuto", s.pipAuto)
+            .putBoolean("toolbarTop", s.toolbarTop)
+            .putBoolean("swipeTabs", s.swipeTabs)
+            .putBoolean("pullToRefresh", s.pullToRefresh)
+            .putBoolean("offerTranslate", s.offerTranslate)
+            .putBoolean("savePasswords", s.savePasswords)
             .apply()
     }
 }

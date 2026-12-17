@@ -66,7 +66,12 @@ class DownloadJob(
     val secret: Boolean = false,
     /** Magasin de cookies (conteneur) de l'onglet d'origine. */
     val cookieStore: String? = null,
+    /** Sous-titres à intégrer à la vidéo (code de langue yt-dlp), null : aucun. */
+    val subLang: String? = null,
+    val subAuto: Boolean = false,
 ) {
+    /** Sous-titres abandonnés (indisponibles) : vidéo téléchargée sans. */
+    @Volatile var noSubs = false
     var title by mutableStateOf(title)
     var status by mutableStateOf(JobStatus.QUEUED)
     var progress by mutableFloatStateOf(0f)
@@ -119,6 +124,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
         cookieUrls: List<String>,
         secret: Boolean = false,
         cookieStore: String? = null,
+        sub: SubTrack? = null,
     ): DownloadJob {
         val job = DownloadJob(
             id = nextId++,
@@ -135,6 +141,8 @@ class DownloadManager(private val app: NothingBrowseApp) {
             cookieUrls = cookieUrls,
             secret = secret,
             cookieStore = cookieStore,
+            subLang = sub?.lang?.takeIf { !option.audioOnly },
+            subAuto = sub?.auto == true,
         )
         job.size = option.size ?: 0L
         add(job)
@@ -289,7 +297,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
         val speedRe = Regex("at\\s+~?\\s*([\\d.]+\\s*[KMGT]?i?B/s)")
         try {
             job.phase = "Téléchargement…"
-            val out = app.ytdlp.download(job, dir, cookies) { p, eta, line ->
+            val progress: (Float, Long, String) -> Unit = { p, eta, line ->
                 when {
                     line.startsWith("[download] Destination:") -> {
                         part++
@@ -307,6 +315,16 @@ class DownloadManager(private val app: NothingBrowseApp) {
                     speedRe.find(line)?.let { job.speed = it.groupValues[1].replace("iB", "o").replace("B/s", "o/s") }
                 }
             }
+            val out = try {
+                app.ytdlp.download(job, dir, cookies, progress)
+            } catch (e: Exception) {
+                // Sous-titres introuvables ou refusés (trop de demandes) : la vidéo passe avant.
+                if (job.subLang == null || job.noSubs || job.cancelRequested || e is YoutubeDL.CanceledException || e is CancellationException) throw e
+                job.noSubs = true
+                part = 0
+                job.phase = "Nouvel essai sans sous-titres…"
+                app.ytdlp.download(job, dir, cookies, progress)
+            }
             if (job.cancelRequested) throw CancellationException()
             job.status = JobStatus.SAVING
             job.phase = "Enregistrement…"
@@ -314,8 +332,10 @@ class DownloadManager(private val app: NothingBrowseApp) {
             // Galerie de l'appli (stockage privé), copie éventuelle dans celle du téléphone.
             val lib = app.library
             val (uri, name) = withContext(Dispatchers.IO) { MediaExporter.exportPrivate(app, out, lib.dir(job.secret)) }
-            val item = lib.addPrivate(File(lib.dir(job.secret), name), mime, job.title, job.quality, job.pageUrl ?: job.sourceUrl, job.secret)
+            val subs = job.subLang?.takeIf { !job.noSubs && job.audioFormat == null }?.removeSuffix("-orig")
+            val item = lib.addPrivate(File(lib.dir(job.secret), name), mime, job.title, job.quality, job.pageUrl ?: job.sourceUrl, job.secret, subs)
             job.libraryId = item.id
+            if (job.noSubs) app.prompts.toast("Sous-titres indisponibles : vidéo téléchargée sans")
             if (!job.secret && app.prefs.settings.value.autoPhoneGallery) lib.toPhoneGallery(item)
             job.size = item.size
             job.mime = mime
@@ -472,6 +492,7 @@ class DownloadManager(private val app: NothingBrowseApp) {
                     .put("secret", j.secret)
                     .put("lib", j.libraryId)
                     .put("store", j.cookieStore ?: "")
+                    .put("sub", j.subLang ?: "").put("subAuto", j.subAuto)
             )
         }
         val text = arr.toString()
@@ -502,6 +523,8 @@ class DownloadManager(private val app: NothingBrowseApp) {
                 cookieUrls = cookies,
                 secret = o.optBoolean("secret", false),
                 cookieStore = o.optString("store").ifBlank { null },
+                subLang = o.optString("sub").ifBlank { null },
+                subAuto = o.optBoolean("subAuto"),
             )
             j.status = runCatching { JobStatus.valueOf(o.optString("status")) }.getOrDefault(JobStatus.FAILED)
             j.error = o.optString("error").ifBlank { null }

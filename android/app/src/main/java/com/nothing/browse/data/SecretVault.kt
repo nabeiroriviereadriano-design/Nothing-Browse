@@ -132,6 +132,32 @@ class SecretVault(context: Context) {
         configuredState = false
     }
 
+    /** Code (empreinte PBKDF2, jamais le code lui-même) et réglages, pour la sauvegarde chiffrée. */
+    fun exportState(): org.json.JSONObject {
+        val o = org.json.JSONObject()
+        sp.all.forEach { (k, v) -> if (k != "fails" && k != "lock_until" && v != null) o.put(k, v) }
+        return o
+    }
+
+    /** Recrée l'espace secret d'une sauvegarde (seulement s'il n'en existe pas ici). */
+    fun importState(o: org.json.JSONObject) {
+        if (configured || !o.has(KEY_HASH)) return
+        val e = sp.edit()
+        o.keys().forEach { k ->
+            when (val v = o.get(k)) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> if (k == "autolock") e.putLong(k, v.toLong()) else e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is String -> e.putString(k, v)
+            }
+        }
+        e.commit()
+        biometric = sp.getBoolean("biometric", false)
+        autoLockMs = sp.getLong("autolock", 0L)
+        hideEntry = sp.getBoolean("hide", false)
+        configuredState = sp.contains(KEY_HASH)
+    }
+
     private fun derive(secret: String, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(secret.toCharArray(), salt, 120_000, 256)
         return try {

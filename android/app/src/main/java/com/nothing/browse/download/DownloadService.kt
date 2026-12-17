@@ -42,7 +42,8 @@ class DownloadService : Service() {
             delay(800)
             while (isActive) {
                 val dm = NothingBrowseApp.instance.downloads
-                if (dm.activeCount() == 0) {
+                val a = NothingBrowseApp.instance
+                if (dm.activeCount() == 0 && a.tools.active == 0 && !a.backup.running) {
                     ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     break
@@ -67,6 +68,35 @@ class DownloadService : Service() {
     private fun build(): Notification {
         val dm = NothingBrowseApp.instance.downloads
         val active = dm.jobs.filter { it.active }
+        val tool = NothingBrowseApp.instance.tools.jobs.firstOrNull { it.status == ToolStatus.RUNNING }
+        val backup = NothingBrowseApp.instance.backup
+        if (active.isEmpty() && tool == null && backup.running) {
+            val pi = PendingIntent.getActivity(this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            return NotificationCompat.Builder(this, NothingBrowseApp.CH_TOOLS)
+                .setSmallIcon(R.drawable.ic_stat_download)
+                .setContentTitle("Sauvegarde chiffrée en cours")
+                .setContentText(backup.status.ifBlank { "…" })
+                .setProgress(100, (backup.progress * 100).toInt(), backup.progress <= 0f)
+                .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(pi)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .build()
+        }
+        if (active.isEmpty() && tool != null) {
+            val open = Intent(this, MainActivity::class.java)
+            val pi = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val secret = NothingBrowseApp.instance.library.byId(tool.itemId)?.secret == true
+            return NotificationCompat.Builder(this, NothingBrowseApp.CH_TOOLS)
+                .setSmallIcon(R.drawable.ic_stat_download)
+                .setContentTitle(tool.kind.label + " en cours")
+                .setContentText(if (secret) "Espace secret" else tool.title)
+                .setProgress(100, tool.progress.toInt(), tool.progress <= 0f)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setContentIntent(pi)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .build()
+        }
         val running = active.filter { it.status != JobStatus.QUEUED }
         val pct = if (running.isEmpty()) 0 else running.map { it.progress }.average().toInt().coerceIn(0, 100)
         val title = when (active.size) {

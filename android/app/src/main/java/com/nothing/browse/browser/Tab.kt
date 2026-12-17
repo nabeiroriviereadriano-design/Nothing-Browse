@@ -45,6 +45,20 @@ class Tab(val id: Long, val private: Boolean, initialUrl: String, val secret: Bo
     /** Magasin de cookies de l'onglet vu par les extensions (conteneur de l'espace secret). */
     var cookieStore: String? = null
 
+    /** Une vidéo de la page est en lecture (signalé par le script de la page). */
+    var videoPlaying by mutableStateOf(false)
+    /** Dimensions de la vidéo en lecture (format de la fenêtre image dans l'image). */
+    var videoW = 0
+    var videoH = 0
+    /** Canal vers le script de la page (image dans l'image, etc.). */
+    var contentPort: WebExtension.Port? = null
+
+    /** Traduction de la page (langue détectée, langue demandée, état). */
+    var pageLang by mutableStateOf<String?>(null)
+    var translatedTo by mutableStateOf<String?>(null)
+    var translating by mutableStateOf(false)
+    var translateError by mutableStateOf<String?>(null)
+
     val media = mutableStateListOf<DetectedMedia>()
     /** Boutons d'extensions propres à cet onglet (badges uBlock, etc.). */
     val extActions = mutableStateMapOf<String, WebExtension.Action>()

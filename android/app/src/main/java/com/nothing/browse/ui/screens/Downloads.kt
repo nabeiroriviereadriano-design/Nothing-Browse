@@ -60,6 +60,7 @@ import com.nothing.browse.download.JobStatus
 import com.nothing.browse.download.QualityOption
 import com.nothing.browse.download.SourceState
 import com.nothing.browse.download.SourceStatus
+import com.nothing.browse.download.SubTrack
 import com.nothing.browse.download.formatBytes
 import com.nothing.browse.download.formatDuration
 import com.nothing.browse.ui.Nav
@@ -129,7 +130,7 @@ fun DownloadSheet(a: Analysis) {
             if (ok.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Vidéos → Films/Nothing Browse · Audio → Musique/Nothing Browse",
+                    "Les vidéos et sons arrivent dans la galerie de l'appli (menu ⋮ → Galerie).",
                     color = c.textFaint, style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -178,15 +179,48 @@ private fun SourceCard(a: Analysis, s: SourceState) {
             Spacer(Modifier.height(8.dp))
             Text("Direct en cours : l'enregistrement s'arrête quand vous annulez.", color = c.accent, style = MaterialTheme.typography.bodySmall)
         }
+        var sub by remember(s) { mutableStateOf(defaultSub(info.subtitles)) }
+        if (info.subtitles.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(NbIcons.Subtitles, null, tint = c.textDim, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Sous-titres (intégrés à la vidéo)", color = c.textDim, style = MaterialTheme.typography.labelMedium)
+            }
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SubChip("Aucun", sub == null) { sub = null }
+                info.subtitles.forEach { t -> SubChip(t.label, sub == t) { sub = t } }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            info.options.forEach { o -> QualityChip(o, o.key == preferred) { pick(a, s, o) } }
+            info.options.forEach { o -> QualityChip(o, o.key == preferred) { pick(a, s, o, sub, info.subtitles.isNotEmpty()) } }
         }
     }
 }
 
-private fun pick(a: Analysis, s: SourceState, o: QualityOption) {
-    a.choose(s, o)
+private fun subBase(lang: String) = lang.removeSuffix("-orig").substringBefore('-').lowercase()
+
+/** Sous-titres choisis la dernière fois (même langue), s'ils existent pour cette vidéo. */
+private fun defaultSub(list: List<SubTrack>): SubTrack? {
+    val pref = app.prefs.subtitleLang.ifBlank { return null }
+    return list.firstOrNull { !it.auto && subBase(it.lang) == pref } ?: list.firstOrNull { subBase(it.lang) == pref }
+}
+
+@Composable
+private fun SubChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val c = Nb.c
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (on) c.text else Color.Transparent)
+            .border(1.dp, if (on) c.text else c.line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+    ) { Text(label, color = if (on) c.bg else c.text, style = MaterialTheme.typography.labelMedium) }
+}
+
+private fun pick(a: Analysis, s: SourceState, o: QualityOption, sub: SubTrack?, hasSubs: Boolean) {
+    if (hasSubs && !o.audioOnly) app.prefs.subtitleLang = sub?.let { subBase(it.lang) } ?: ""
+    a.choose(s, o, sub)
     Nav.closeDownload()
 }
 

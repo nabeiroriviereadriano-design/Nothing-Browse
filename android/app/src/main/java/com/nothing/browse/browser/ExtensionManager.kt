@@ -114,6 +114,14 @@ class ExtensionManager(private val app: NothingBrowseApp) {
         }, { e -> app.prompts.toast(installError(e)) })
     }
 
+    /** Extensions réinstallées depuis une sauvegarde : autorisations déjà accordées par le passé. */
+    private val silentIds = HashSet<String>()
+
+    fun installSilently(url: String, id: String) {
+        silentIds += id
+        controller.install(url).accept({ refresh() }, { e -> Log.w(TAG, "réinstallation $id", e) })
+    }
+
     fun installFromFile(uri: Uri) {
         val ctx = app
         val dir = File(ctx.cacheDir, "xpi").apply { mkdirs() }
@@ -232,13 +240,46 @@ class ExtensionManager(private val app: NothingBrowseApp) {
             val o = message as? JSONObject ?: return null
             val session = sender.session ?: return null
             val tab = app.tabs.tabFor(session) ?: return null
-            when (o.optString("type")) {
-                "media" -> addMedia(tab, o)
-                "navigated" -> if (pageKey(o.optString("url")) != pageKey(tab.url)) tab.media.clear()
-                "context" -> tab.cookieStore = o.optString("storeId").ifBlank { null }
-            }
+            onContentMessage(tab, o)
             return null
         }
+
+        /** Canal permanent ouvert par le script de la page (commandes envoyées par l'appli). */
+        override fun onConnect(port: WebExtension.Port) {
+            val tab = port.sender.session?.let { app.tabs.tabFor(it) } ?: return
+            tab.contentPort = port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    (message as? JSONObject)?.let { onContentMessage(tab, it) }
+                }
+
+                override fun onDisconnect(port: WebExtension.Port) {
+                    if (tab.contentPort === port) tab.contentPort = null
+                }
+            })
+            if (MediaHub.inPip && tab === app.tabs.current && !tab.fullscreen) {
+                port.postMessage(JSONObject().put("type", "pip").put("on", true))
+            }
+        }
+    }
+
+    private fun onContentMessage(tab: Tab, o: JSONObject) {
+        when (o.optString("type")) {
+            "media" -> addMedia(tab, o)
+            "navigated" -> if (pageKey(o.optString("url")) != pageKey(tab.url)) tab.media.clear()
+            "context" -> tab.cookieStore = o.optString("storeId").ifBlank { null }
+            "video" -> {
+                tab.videoPlaying = o.optBoolean("playing")
+                o.optInt("w").takeIf { it > 0 }?.let { tab.videoW = it }
+                o.optInt("h").takeIf { it > 0 }?.let { tab.videoH = it }
+                MediaHub.onChanged?.invoke()
+            }
+        }
+    }
+
+    /** Envoie une commande au script de la page de l'onglet. */
+    fun sendToTab(tab: Tab, message: JSONObject) {
+        runCatching { tab.contentPort?.postMessage(message) }
     }
 
     private fun addMedia(tab: Tab, o: JSONObject) {
@@ -305,6 +346,9 @@ class ExtensionManager(private val app: NothingBrowseApp) {
             origins: Array<String>,
             dataCollectionPermissions: Array<String>,
         ): GeckoResult<WebExtension.PermissionPromptResponse>? {
+            if (silentIds.remove(extension.id)) {
+                return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, false, false))
+            }
             if (com.nothing.browse.BuildConfig.DEBUG && com.nothing.browse.TestHooks.autoAcceptInstall) {
                 return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
             }

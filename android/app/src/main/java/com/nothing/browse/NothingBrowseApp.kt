@@ -19,6 +19,7 @@ import com.nothing.browse.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -41,6 +42,9 @@ class NothingBrowseApp : Application() {
     lateinit var downloads: DownloadManager
     lateinit var library: MediaLibrary
     lateinit var updater: Updater
+    lateinit var logins: com.nothing.browse.data.LoginStorage
+    lateinit var tools: com.nothing.browse.download.MediaTools
+    lateinit var backup: com.nothing.browse.data.BackupManager
 
     override fun onCreate() {
         super.onCreate()
@@ -59,17 +63,23 @@ class NothingBrowseApp : Application() {
         createChannels()
 
         runtime = GeckoRuntime.create(this, runtimeSettings())
+        com.nothing.browse.browser.MediaHub.init(this)
+        logins = com.nothing.browse.data.LoginStorage(this)
+        runtime.setAutocompleteStorageDelegate(logins)
         extensions = ExtensionManager(this)
         tabs = TabManager(this)
         ytdlp = Ytdlp(this)
         library = MediaLibrary(this)
         downloads = DownloadManager(this)
         library.migrateFrom(downloads.jobs)
+        tools = com.nothing.browse.download.MediaTools(this)
+        backup = com.nothing.browse.data.BackupManager(this)
         updater = Updater(this)
 
         extensions.start()
         tabs.restore()
         ytdlp.start()
+        scope.launch { com.nothing.browse.browser.Translations.load() }
     }
 
     fun historyFor(secret: Boolean) = if (secret) secretHistory else history
@@ -96,6 +106,9 @@ class NothingBrowseApp : Application() {
             .extensionsWebAPIEnabled(true)
             .extensionsProcessEnabled(true)
             .aboutConfigEnabled(true)
+            // Mots de passe : remplissage par le coffre de l'appli (pas de compte Firefox).
+            .loginAutofillEnabled(true)
+            .translationsOfferPopup(false)
             .javaScriptEnabled(s.javascript)
             .consoleOutput(BuildConfig.DEBUG)
             .locales(arrayOf("fr-FR", "fr", "en-US", "en"))
@@ -122,6 +135,17 @@ class NothingBrowseApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CH_DONE, "Téléchargements terminés", NotificationManager.IMPORTANCE_DEFAULT)
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_MEDIA, "Lecture en cours", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Commandes du son et des vidéos des pages (écran verrouillé, casque)"
+                setShowBadge(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_TOOLS, "Outils vidéo", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Découpe, extraction du son, compression"
+            }
+        )
     }
 
     private fun isMainProcess(): Boolean {
@@ -134,6 +158,8 @@ class NothingBrowseApp : Application() {
     companion object {
         const val CH_DOWNLOADS = "downloads"
         const val CH_DONE = "downloads_done"
+        const val CH_MEDIA = "media"
+        const val CH_TOOLS = "tools"
         lateinit var instance: NothingBrowseApp
             private set
     }

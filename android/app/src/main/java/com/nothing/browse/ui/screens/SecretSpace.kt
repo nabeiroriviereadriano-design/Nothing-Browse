@@ -128,6 +128,7 @@ object SecretActions {
         app.secretHistory.wipe()
         app.secretBookmarks.wipe()
         app.downloads.wipeSecret()
+        app.logins.secret.wipe()
         app.vault.reset()
         app.vault.showLock = false
         app.vault.showSettings = false
@@ -508,7 +509,17 @@ fun SecretSettingsSheet() {
                 v.hideEntry,
             ) { v.changeHideEntry(it) }
             HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 8.dp))
-            SettingRow("Effacer l'espace secret", "Onglets, connexions, historique, favoris, vidéos et code", NbIcons.Trash, danger = true) {
+            SettingRow("Mots de passe", "Coffre propre à l'espace secret", NbIcons.Key) {
+                v.showSettings = false
+                Nav.screen = Screen.PASSWORDS
+            }
+            SettingRow("Sauvegarde chiffrée", "Espace secret compris, protégé par mot de passe", NbIcons.Archive) {
+                v.showSettings = false
+                Nav.backupFromSecret = true
+                Nav.screen = Screen.BACKUP
+            }
+            HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 8.dp))
+            SettingRow("Effacer l'espace secret", "Onglets, connexions, historique, favoris, mots de passe, vidéos et code", NbIcons.Trash, danger = true) {
                 askWipe = true
             }
         }

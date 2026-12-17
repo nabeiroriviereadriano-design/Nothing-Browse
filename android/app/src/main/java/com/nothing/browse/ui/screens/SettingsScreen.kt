@@ -84,6 +84,27 @@ fun SettingsScreen() {
                 }
             }
             item { ToggleRow("Indicateur de vidéos", "Pastille rouge quand une vidéo est repérée", s.showMediaBadge) { v -> p.update { it.copy(showMediaBadge = v) } } }
+            item { ToggleRow("Barre d'adresse en haut", "Sinon en bas, à portée de pouce", s.toolbarTop) { v -> p.update { it.copy(toolbarTop = v) } } }
+            item { ToggleRow("Glisser pour changer d'onglet", "Sur la barre d'adresse, vers la gauche ou la droite", s.swipeTabs) { v -> p.update { it.copy(swipeTabs = v) } } }
+            item { ToggleRow("Tirer pour actualiser", "Tirer la page vers le bas quand elle est tout en haut", s.pullToRefresh) { v -> p.update { it.copy(pullToRefresh = v) } } }
+
+            item { SectionLabel("Lecture des vidéos et du son") }
+            item {
+                ToggleRow("Lecture en arrière-plan", "Le son continue appli quittée ou écran éteint (YouTube, musique…)", s.backgroundPlay) { v ->
+                    p.update { it.copy(backgroundPlay = v) }
+                    com.nothing.browse.browser.MediaHub.refresh()
+                }
+            }
+            item {
+                ToggleRow("Image dans l'image", "La vidéo continue dans une petite fenêtre quand vous quittez l'appli", s.pipAuto) { v ->
+                    p.update { it.copy(pipAuto = v) }
+                    com.nothing.browse.browser.MediaHub.onChanged?.invoke()
+                }
+            }
+
+            item { SectionLabel("Traduction") }
+            item { ToggleRow("Proposer de traduire", "Icône dans la barre d'adresse quand la page est dans une autre langue", s.offerTranslate) { v -> p.update { it.copy(offerTranslate = v) } } }
+            item { SettingRow("Langues téléchargées", "Traduction faite sur le téléphone, hors ligne", NbIcons.Translate) { Nav.translationModels = true } }
 
             item { SectionLabel("Confidentialité") }
             item {
@@ -103,6 +124,12 @@ fun SettingsScreen() {
                 }
             }
             item { ToggleRow("Bloquer les captures en privé", "Écran masqué dans les applis récentes", s.securePrivate) { v -> p.update { it.copy(securePrivate = v) } } }
+            item {
+                val n = app.logins.normal.also { it.ensureLoaded() }.items.size
+                SettingRow("Mots de passe", if (n > 0) "$n enregistrés · protégés par empreinte" else "Enregistrés et remplis automatiquement", NbIcons.Key) {
+                    Nav.open(Screen.PASSWORDS)
+                }
+            }
             item { SettingRow("Effacer les données de navigation", "Cookies, cache, historique…", NbIcons.Trash) { clearDialog = true } }
             if (!app.vault.hideEntry || app.tabs.secretMode) item {
                 SettingRow(
@@ -166,6 +193,12 @@ fun SettingsScreen() {
             }
             item { ToggleRow("Vérifier au démarrage", "Nouvelles versions publiées sur GitHub", s.autoUpdateCheck) { v -> p.update { it.copy(autoUpdateCheck = v) } } }
             item {
+                SettingRow("Sauvegarde chiffrée", "Favoris, mots de passe, extensions, réglages… dans un fichier protégé, sans compte", NbIcons.Archive) {
+                    Nav.backupFromSecret = false
+                    Nav.screen = Screen.BACKUP
+                }
+            }
+            item {
                 SettingRow("Navigateur par défaut", "Ouvrir les liens avec Nothing Browse", NbIcons.Globe) {
                     runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
                 }
@@ -182,12 +215,15 @@ fun SettingsScreen() {
 
     if (uninstallDialog) NbDialog(
         "Désinstaller Nothing Browse ?",
-        "Les onglets, l'historique, les favoris, les extensions, les cookies et la galerie de l'appli seront supprimés. " +
-            "Mettez d'abord dans la galerie du téléphone les photos et vidéos à garder : celles-ci, comme les fichiers " +
-            "de Téléchargements › Nothing Browse, sont conservées.",
+        "Les onglets, l'historique, les favoris, les mots de passe, les extensions, les cookies et la galerie de l'appli " +
+            "seront supprimés. Mettez d'abord dans la galerie du téléphone les photos et vidéos à garder, ou faites une " +
+            "sauvegarde chiffrée (Paramètres › Sauvegarde) : celles-ci, comme les fichiers de Téléchargements › Nothing Browse, " +
+            "sont conservées.",
         confirm = "Désinstaller" to {
             uninstallDialog = false
             app.downloads.jobs.filter { it.active }.forEach { app.downloads.cancel(it) }
+            com.nothing.browse.browser.MediaHub.stopAll()
+            app.logins.normal.wipe(); app.logins.secret.wipe()
             File(ctx.cacheDir.path).deleteRecursively()
             ctx.getExternalFilesDir(null)?.deleteRecursively()
             ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

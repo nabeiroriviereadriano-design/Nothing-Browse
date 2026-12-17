@@ -49,6 +49,10 @@ class MediaItem(
     var publicUri by mutableStateOf(publicUri)
     var size by mutableLongStateOf(size)
     var durationMs by mutableLongStateOf(0L)
+    /** Langue des sous-titres intégrés à la vidéo (null : aucun). */
+    var subLang: String? = null
+    /** Position de lecture mémorisée (reprise), en ms. */
+    var position = 0L
 
     val kind: MediaKind
         get() = when {
@@ -99,10 +103,20 @@ class MediaLibrary(private val app: NothingBrowseApp) {
     fun isMedia(mime: String?) = mime != null && (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))
 
     /** Ajoute un fichier déjà rangé dans [dir]. */
-    fun addPrivate(file: File, mime: String, title: String, quality: String, sourceUrl: String?, secret: Boolean): MediaItem {
+    fun addPrivate(
+        file: File, mime: String, title: String, quality: String, sourceUrl: String?, secret: Boolean, subLang: String? = null,
+    ): MediaItem {
         val item = MediaItem(nextId++, secret, title, mime, System.currentTimeMillis(), quality, sourceUrl, file.name, null, file.length())
+        item.subLang = subLang
         app.scope.launch { items.add(0, item); persistLater() }
         return item
+    }
+
+    /** Mémorise où la lecture s'est arrêtée. */
+    fun setPosition(item: MediaItem, ms: Long) {
+        if (item.position == ms) return
+        item.position = ms
+        persistLater()
     }
 
     // ---- Galerie du téléphone ----
@@ -233,7 +247,7 @@ class MediaLibrary(private val app: NothingBrowseApp) {
                     JSONObject().put("id", i.id).put("secret", i.secret).put("title", i.title).put("mime", i.mime)
                         .put("created", i.created).put("q", i.quality).put("src", i.sourceUrl ?: "")
                         .put("file", i.fileName ?: "").put("pub", i.publicUri ?: "").put("size", i.size)
-                        .put("dur", i.durationMs)
+                        .put("dur", i.durationMs).put("sub", i.subLang ?: "").put("pos", i.position)
                 )
             }
             val text = arr.toString()
@@ -256,6 +270,8 @@ class MediaLibrary(private val app: NothingBrowseApp) {
                     o.optString("file").ifBlank { null }, o.optString("pub").ifBlank { null }, o.optLong("size"),
                 )
                 item.durationMs = o.optLong("dur")
+                item.subLang = o.optString("sub").ifBlank { null }
+                item.position = o.optLong("pos")
                 items += item
                 nextId = maxOf(nextId, item.id + 1)
             }

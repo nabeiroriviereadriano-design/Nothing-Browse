@@ -2,7 +2,16 @@ package com.nothing.browse.ui.screens
 
 import android.app.Activity
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import com.nothing.browse.browser.Translations
+import com.nothing.browse.ui.components.NbGeckoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,6 +88,8 @@ import java.util.Locale
 /** Accès à la vue Gecko (captures pour l'écran des onglets). */
 object BrowserView {
     var view: GeckoView? = null
+    /** Avancement du geste « tirer pour actualiser ». */
+    var pull by mutableFloatStateOf(0f)
 
     fun captureCurrent() {
         val v = view ?: return
@@ -102,16 +113,30 @@ fun BrowserScreen() {
     val tm = app.tabs
     val tab = tm.current
     val full = tab?.fullscreen == true
+    val pip = Nav.pip
     val settings by app.prefs.settings.collectAsState()
     val activity = LocalContext.current as? Activity
+    val bars = !full && !pip
+    val top = settings.toolbarTop
 
-    Column(Modifier.fillMaxSize().background(c.bg).imePadding()) {
-        if (!full) Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.bg))
+    Column(Modifier.fillMaxSize().background(if (pip) Color.Black else c.bg).imePadding()) {
+        if (bars) Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.bg))
+        if (bars && top) Toolbar(tab, atTop = true)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val session: GeckoSession? = tab?.session
             AndroidView(
-                factory = { ctx -> GeckoView(ctx).also { BrowserView.view = it } },
+                factory = { ctx ->
+                    NbGeckoView(ctx).also { v ->
+                        BrowserView.view = v
+                        v.onPull = { BrowserView.pull = it }
+                        v.onRefresh = {
+                            if (com.nothing.browse.BuildConfig.DEBUG) android.util.Log.i("NBTest", "tirer pour actualiser")
+                            app.tabs.current?.session?.reload()
+                        }
+                    }
+                },
                 update = { v ->
+                    (v as? NbGeckoView)?.pullEnabled = settings.pullToRefresh && !pip && tab?.showHome == false
                     if (session != null && v.session !== session) {
                         if (v.session != null) v.releaseSession()
                         if (session.selectionActionDelegate == null && activity != null) {
@@ -122,32 +147,92 @@ fun BrowserScreen() {
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (tab == null || tab.showHome) HomeScreen(tab)
-            if (tab != null && tab.loading && !tab.showHome) {
-                DotProgress(tab.progress / 100f, Modifier.align(Alignment.TopCenter), dotSize = 3.dp)
+            if (!pip) {
+                if (tab == null || tab.showHome) HomeScreen(tab)
+                if (tab != null && tab.loading && !tab.showHome) {
+                    DotProgress(tab.progress / 100f, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), dotSize = 3.dp)
+                }
+                PullIndicator(BrowserView.pull, Modifier.align(Alignment.TopCenter))
+                if (tab != null && !full && !tab.showHome && tab.media.isNotEmpty() && settings.showMediaBadge) {
+                    MediaPill(tab.media.size, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Nav.openDownload(tab) }
+                }
+                if (Nav.findOpen && tab != null && !tab.showHome) FindBar(tab, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter))
             }
-            if (tab != null && !full && !tab.showHome && tab.media.isNotEmpty() && settings.showMediaBadge) {
-                MediaPill(tab.media.size, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Nav.openDownload(tab) }
-            }
-            if (Nav.findOpen && tab != null && !tab.showHome) FindBar(tab, Modifier.align(Alignment.TopCenter))
         }
-        if (!full) Toolbar(tab)
+        if (bars && !top) Toolbar(tab, atTop = false)
+        else if (bars) Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** Cercle qui descend pendant le geste « tirer pour actualiser ». */
+@Composable
+private fun PullIndicator(pull: Float, modifier: Modifier) {
+    if (pull <= 0f) return
+    val c = Nb.c
+    val ready = pull >= 1f
+    Box(
+        modifier
+            .offset(y = (pull.coerceAtMost(1.4f) * 56).dp - 20.dp)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(c.surface)
+            .border(1.dp, if (ready) c.accent else c.line, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            NbIcons.Reload, "Actualiser", tint = if (ready) c.accent else c.textDim,
+            modifier = Modifier.size(20.dp).graphicsLayer(rotationZ = pull * 300f, alpha = pull.coerceIn(0.3f, 1f)),
+        )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Toolbar(tab: Tab?) {
+private fun Toolbar(tab: Tab?, atTop: Boolean) {
     val c = Nb.c
     val tm = app.tabs
-    Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()) {
+    val settings by app.prefs.settings.collectAsState()
+    val density = LocalDensity.current
+    var drag by remember { mutableFloatStateOf(0f) }
+    val shown by animateFloatAsState(drag, label = "swipe")
+    Column(
+        Modifier.fillMaxWidth().background(c.bg)
+            .then(if (atTop) Modifier else Modifier.navigationBarsPadding())
+    ) {
+        if (!atTop) HorizontalDivider(color = c.line, thickness = 0.5.dp)
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
+                .pointerInput(settings.swipeTabs, tab?.id) {
+                    if (!settings.swipeTabs || tab == null) return@pointerInput
+                    // Glisser sur la barre : onglet précédent / suivant.
+                    val limit = with(density) { 72.dp.toPx() }
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val list = tm.visible(tab.private)
+                            val i = list.indexOf(tab)
+                            val target = when {
+                                drag <= -limit -> list.getOrNull(i + 1)
+                                drag >= limit -> list.getOrNull(i - 1)
+                                else -> null
+                            }
+                            drag = 0f
+                            if (target != null) {
+                                BrowserView.captureCurrent()
+                                tm.select(target)
+                                app.prompts.toast("Onglet ${list.indexOf(target) + 1} / ${list.size}")
+                            }
+                        },
+                        onDragCancel = { drag = 0f },
+                    ) { change, amount ->
+                        change.consume()
+                        drag = (drag + amount).coerceIn(-limit * 1.6f, limit * 1.6f)
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val canBack = tab != null && (tab.canGoBack || (!tab.showHome && tab.homeBelow) || tab.parentId != null)
             NbIconButton(NbIcons.Back, "Retour", enabled = canBack) { tab?.let { tm.back(it) } }
-            AddressPill(tab, Modifier.weight(1f))
+            AddressPill(tab, Modifier.weight(1f).graphicsLayer(translationX = shown * 0.6f, alpha = 1f - (kotlin.math.abs(shown) / with(density) { 400.dp.toPx() }).coerceIn(0f, 0.6f)))
             Spacer(Modifier.width(2.dp))
             Box {
                 NbIconButton(NbIcons.Download, "Télécharger la vidéo", enabled = tab != null && !tab.showHome) {
@@ -188,6 +273,7 @@ private fun Toolbar(tab: Tab?) {
             }
             NbIconButton(NbIcons.More, "Menu") { Nav.menuOpen = true }
         }
+        if (atTop) HorizontalDivider(color = c.line, thickness = 0.5.dp)
     }
 }
 
@@ -227,6 +313,14 @@ private fun AddressPill(tab: Tab?, modifier: Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        val settings by app.prefs.settings.collectAsState()
+        if (tab != null && !tab.showHome && (tab.translatedTo != null || tab.translating ||
+                (settings.offerTranslate && Translations.shouldOffer(tab)))) {
+            NbIconButton(
+                NbIcons.Translate, "Traduire la page", size = 36.dp,
+                tint = if (tab.translatedTo != null || tab.translating) c.accent else c.textDim,
+            ) { Nav.translateFor = tab.id }
+        }
         if (tab != null && !tab.showHome) {
             NbIconButton(if (tab.loading) NbIcons.Close else NbIcons.Reload, if (tab.loading) "Arrêter" else "Recharger", size = 36.dp, tint = c.textDim) {
                 if (tab.loading) tab.session?.stop() else tab.session?.reload()

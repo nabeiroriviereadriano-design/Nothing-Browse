@@ -42,11 +42,6 @@ echo "== 3b. mise à jour de yt-dlp"
 A shell am start -W -n "$ACT" --es nb_test_update 1
 sleep 45
 
-echo "== 4. analyse YouTube"
-A shell am start -W -n "$ACT" --es nb_test_analyze "https://www.youtube.com/watch?v=jNQXAC9IVRw"
-sleep 90
-shot 04-analyse-youtube
-
 echo "== 5. téléchargement (plus petite qualité)"
 A shell am start -W -n "$ACT" --es nb_test_download "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
 sleep 150
@@ -71,6 +66,73 @@ sleep 4
 shot 05e-dans-galerie-tel
 A shell am start -W -n "$ACT" --es nb_test_close_viewer 1
 adb shell 'ls -la "/sdcard/Movies/Nothing Browse/" "/sdcard/Pictures/Nothing Browse/"' > "$OUT/galerie-tel.txt" 2>&1 || true
+
+echo "== 5c. outils vidéo (ffmpeg) : son MP3, découpe, compression"
+A shell am start -W -n "$ACT" --es nb_test_tool audio
+sleep 30
+A shell am start -W -n "$ACT" --es nb_test_tool trim
+sleep 20
+A shell am start -W -n "$ACT" --es nb_test_tool 360
+sleep 60
+A shell am start -W -n "$ACT" --es nb_test_screen gallery
+sleep 6
+shot 05f-galerie-outils
+
+echo "== 5d. sous-titres intégrés + lecteur"
+A shell am start -W -n "$ACT" --es nb_test_download_sub "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8|en"
+sleep 150
+A shell am start -W -n "$ACT" --es nb_test_screen downloads
+sleep 4
+shot 05g-telechargement-sous-titres
+A shell am start -W -n "$ACT" --es nb_test_view 0
+sleep 12
+shot 05h-lecteur-sous-titres
+A shell am start -W -n "$ACT" --es nb_test_close_viewer 1
+
+echo "== 5e. mots de passe : remplissage automatique"
+A shell am start -W -n "$ACT" --es nb_test_login_add "https://the-internet.herokuapp.com|tomsmith|SuperSecretPassword!"
+sleep 2
+A shell am start -W -a android.intent.action.VIEW -d "https://the-internet.herokuapp.com/login" -n "$ACT"
+sleep 25
+shot 05i-connexion-remplie
+A shell am start -W -n "$ACT" --es nb_test_screen passwords
+sleep 5
+shot 05j-mots-de-passe
+
+echo "== 5f. sauvegarde chiffrée"
+A shell am start -W -n "$ACT" --es nb_test_backup "motdepasse-test"
+sleep 40
+A shell am start -W -n "$ACT" --es nb_test_login_clear 1
+sleep 2
+A shell am start -W -n "$ACT" --es nb_test_restore "mauvais"
+sleep 10
+A shell am start -W -n "$ACT" --es nb_test_restore "motdepasse-test"
+sleep 40
+A shell am start -W -n "$ACT" --es nb_test_logins 1
+A shell am start -W -n "$ACT" --es nb_test_screen backup
+sleep 4
+shot 05k-sauvegarde
+
+echo "== 5g. traduction hors ligne"
+A shell am start -W -a android.intent.action.VIEW -d "https://example.com/" -n "$ACT"
+sleep 20
+A shell am start -W -n "$ACT" --es nb_test_translate fr
+sleep 90
+shot 05l-traduite
+
+echo "== 5h. gestes : tirer pour actualiser, glisser sur la barre"
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
+DENS=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
+echo "écran ${W}x${H} densité $DENS"
+A shell input swipe $((W/2)) $((H/5)) $((W/2)) $((H*3/5)) 700
+sleep 5
+A shell am start -W -n "$ACT" --es nb_test_tabs 1
+BAR=$((H - (48 + 30) * DENS / 160))
+A shell input swipe $((W/6)) $BAR $((W*3/4)) $BAR 300
+sleep 4
+A shell am start -W -n "$ACT" --es nb_test_tabs 1
+shot 05m-apres-glisser
 
 echo "== 6. écrans"
 A shell am start -W -n "$ACT" --es nb_test_screen extensions
@@ -126,6 +188,35 @@ sleep 20
 shot 18-normal-apres
 adb shell 'run-as com.nothing.browse.debug ls -la files/secret/downloads' > "$OUT/secret-files.txt" 2>&1 || true
 
+echo "== 6e. lecture en arrière-plan et image dans l'image"
+A shell am start -W -a android.intent.action.VIEW -d "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" -n "$ACT"
+sleep 30
+A shell am start -W -n "$ACT" --es nb_test_media_play 1
+sleep 8
+A shell am start -W -n "$ACT" --es nb_test_media 1
+shot 19-video-en-lecture
+A shell input keyevent KEYCODE_HOME
+sleep 10
+shot 20-image-dans-image
+adb shell dumpsys media_session > "$OUT/media1.txt" 2>&1 || true
+sleep 15
+adb shell dumpsys media_session > "$OUT/media2.txt" 2>&1 || true
+adb shell dumpsys activity activities | grep -iE "pip|pinned|windowingMode" | head -20 > "$OUT/pip.txt" 2>&1 || true
+A shell am start -W -n "$ACT" --es nb_test_pref pipAuto=false
+sleep 3
+A shell am start -W -n "$ACT" --es nb_test_media_play 1
+sleep 5
+A shell input keyevent KEYCODE_HOME
+sleep 20
+adb shell dumpsys media_session > "$OUT/media3.txt" 2>&1 || true
+shot 21-arriere-plan
+sleep 15
+adb shell dumpsys media_session > "$OUT/media4.txt" 2>&1 || true
+adb shell dumpsys notification --noredact | grep -iE "nothing.browse|android.title|android.text" | head -30 > "$OUT/notifs.txt" 2>&1 || true
+A shell am start -W -n "$ACT" --es nb_test_media 1
+A shell am start -W -n "$ACT" --es nb_test_media_stop 1
+A shell am start -W -n "$ACT" --es nb_test_pref pipAuto=true
+
 echo "== 7. catalogue d'extensions"
 A shell am start -W -a android.intent.action.VIEW -d "https://addons.mozilla.org/fr/android/addon/ublock-origin/" -n "$ACT"
 sleep 35
@@ -133,7 +224,7 @@ shot 09-amo
 
 adb shell 'ls -la "/sdcard/Movies/Nothing Browse/"' > "$OUT/films.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat.txt" || true
-adb logcat -d -s NBTest:V Ytdlp:V Extensions:V AndroidRuntime:E GeckoConsole:V youtubedl-android:V > "$OUT/logcat-app.txt" || true
+adb logcat -d -s NBTest:V Ytdlp:V Extensions:V MediaTools:V Backup:V AndroidRuntime:E GeckoConsole:V youtubedl-android:V > "$OUT/logcat-app.txt" || true
 adb logcat -d | grep -iE "nothing.browse|FATAL|NBTest|Ytdlp|yt-dlp|youtubedl|WebExtension|sniffer" | tail -400 > "$OUT/logcat-filtre.txt" || true
 crashes
 adb shell pidof "$PKG" > "$OUT/pid.txt" || echo "process mort" > "$OUT/pid.txt"

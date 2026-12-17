@@ -210,6 +210,15 @@ class Ytdlp(private val app: NothingBrowseApp) {
             } else {
                 if (s.preferH264) req.addOption("-S", "res,fps,vcodec:h264,acodec:m4a")
                 req.addOption("--merge-output-format", "mp4")
+                val sub = job.subLang
+                if (sub != null && !job.noSubs) {
+                    // Sous-titres intégrés à la vidéo (lisibles aussi par la galerie du téléphone).
+                    if (job.subAuto) req.addOption("--write-auto-subs")
+                    req.addOption("--sub-langs", sub)
+                    req.addOption("--sub-format", "srt/vtt/best")
+                    req.addOption("--convert-subs", "srt")
+                    req.addOption("--embed-subs")
+                }
                 req.addOption("-o", File(dir, "%(title).90B [%(height)sp].%(ext)s").absolutePath)
             }
             YoutubeDL.getInstance().execute(req, job.processId, false, onProgress)

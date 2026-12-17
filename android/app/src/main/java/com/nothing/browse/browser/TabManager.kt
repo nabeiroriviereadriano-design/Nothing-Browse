@@ -141,6 +141,7 @@ class TabManager(private val app: NothingBrowseApp) {
         if (idx < 0) return
         val wasCurrent = tab.id == currentId
         tabs.removeAt(idx)
+        MediaHub.forget(tab)
         tab.session?.let { detachAndClose(it) }
         tab.session = null
         if (wasCurrent) {
@@ -157,7 +158,7 @@ class TabManager(private val app: NothingBrowseApp) {
 
     fun closeAll(private: Boolean) {
         tabs.filter { it.private == private && it.secret == secretMode }.forEach { t ->
-            tabs.remove(t); t.session?.let { detachAndClose(it) }; t.session = null
+            tabs.remove(t); MediaHub.forget(t); t.session?.let { detachAndClose(it) }; t.session = null
         }
         if (current == null) {
             val other = tabs.lastOrNull { it.secret == secretMode }
@@ -238,7 +239,7 @@ class TabManager(private val app: NothingBrowseApp) {
     /** Ferme et oublie tous les onglets secrets. */
     fun wipeSecret() {
         if (secretMode) exitSecret()
-        tabs.filter { it.secret }.forEach { t -> tabs.remove(t); t.session?.let { detachAndClose(it) }; t.session = null }
+        tabs.filter { it.secret }.forEach { t -> tabs.remove(t); MediaHub.forget(t); t.session?.let { detachAndClose(it) }; t.session = null }
         lastSecretId = -1L
         secretLoaded = true
         secretFile.delete()
@@ -263,6 +264,7 @@ class TabManager(private val app: NothingBrowseApp) {
     fun recover(tab: Tab) {
         val old = tab.session ?: return
         tab.session = null
+        MediaHub.forget(tab)
         detachAndClose(old)
         tab.loading = false
         if (tab.id == currentId) select(tab)
@@ -331,6 +333,52 @@ class TabManager(private val app: NothingBrowseApp) {
         val sel = added.getOrNull(json.optInt("current", 0).coerceIn(0, (added.size - 1).coerceAtLeast(0)))
         if (secret && sel != null) lastSecretId = sel.id
         return sel
+    }
+
+    /** Onglets d'un espace pour la sauvegarde chiffrée (adresse, titre, historique de l'onglet). */
+    fun exportTabs(secret: Boolean): JSONArray {
+        val arr = JSONArray()
+        val list = if (secret && !secretLoaded) {
+            // Espace secret pas encore ouvert depuis le démarrage : son fichier fait foi.
+            return runCatching { JSONObject(secretFile.readText()).optJSONArray("tabs") }.getOrNull() ?: arr
+        } else tabs.filter { it.secret == secret && !it.private }
+        list.forEach { t ->
+            arr.put(
+                JSONObject().put("url", t.url).put("title", t.title).put("home", t.showHome)
+                    .put("homeBelow", t.homeBelow).put("desktop", t.desktop).put("state", t.sessionState ?: JSONObject.NULL)
+            )
+        }
+        return arr
+    }
+
+    /** Ajoute (sans les charger) les onglets d'une sauvegarde ; renvoie leur nombre. */
+    fun importTabs(arr: JSONArray, secret: Boolean): Int {
+        if (secret && !secretLoaded) {
+            val json = runCatching { JSONObject(secretFile.readText()) }.getOrNull() ?: JSONObject().put("current", 0)
+            val existing = json.optJSONArray("tabs") ?: JSONArray()
+            for (i in 0 until arr.length()) existing.put(arr.get(i))
+            json.put("tabs", existing)
+            secretFile.writeText(json.toString())
+            return arr.length()
+        }
+        val known = tabs.filter { it.secret == secret }.mapTo(HashSet()) { it.url }
+        var n = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val url = o.optString("url", HOME_URL)
+            if (url == HOME_URL || url in known) continue
+            val t = Tab(nextId++, false, url, secret)
+            t.title = o.optString("title")
+            t.showHome = o.optBoolean("home", false)
+            t.homeBelow = o.optBoolean("homeBelow", false)
+            t.desktop = o.optBoolean("desktop", false)
+            t.sessionState = if (o.isNull("state")) null else o.optString("state").ifBlank { null }
+            tabs += t
+            known += url
+            n++
+        }
+        persistLater()
+        return n
     }
 
     fun restore() {
