@@ -275,6 +275,7 @@ class GeckoPrompts(private val app: NothingBrowseApp, private val tab: Tab?) : P
         request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>,
     ): GeckoResult<PromptResponse>? {
         val opts = request.options
+        if (com.nothing.browse.BuildConfig.DEBUG) android.util.Log.i("NBTest", "choix du compte : ${opts.size} proposé(s)")
         if (opts.isEmpty()) return GeckoResult.fromValue(request.dismiss())
         val r = GeckoResult<PromptResponse>()
         val host = hostOf(opts[0].value.origin).ifBlank { origin() }

@@ -25,6 +25,14 @@ A shell am start -W -n "$ACT" --es nb_test_logins 1
 A shell am start -W -a android.intent.action.VIEW -d "https://the-internet.herokuapp.com/login" -n "$ACT"
 sleep 25
 shot 02-connexion-remplie
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
+echo "-- appui sur le champ identifiant"
+A shell input tap $((W/2)) $((H*425/640))
+sleep 5
+shot 02b-choix-compte
+A shell input keyevent KEYCODE_BACK
+sleep 2
 A shell am start -W -n "$ACT" --es nb_test_screen passwords
 sleep 4
 shot 03-mots-de-passe

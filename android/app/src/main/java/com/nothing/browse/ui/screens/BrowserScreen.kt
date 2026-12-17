@@ -4,7 +4,9 @@ import android.app.Activity
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
@@ -204,28 +206,43 @@ private fun Toolbar(tab: Tab?, atTop: Boolean) {
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
                 .pointerInput(settings.swipeTabs, tab?.id) {
                     if (!settings.swipeTabs || tab == null) return@pointerInput
-                    // Glisser sur la barre : onglet précédent / suivant.
+                    // Glisser sur la barre : onglet précédent / suivant. Lu avant les boutons
+                    // (passe « Initial ») pour qu'un glissé ne soit jamais pris pour un appui.
                     val limit = with(density) { 72.dp.toPx() }
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var dragging = false
+                        var dx = 0f
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            dx = ch.position.x - down.position.x
+                            val dy = ch.position.y - down.position.y
+                            if (!dragging && kotlin.math.abs(dx) > viewConfiguration.touchSlop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                                dragging = true
+                            }
+                            if (dragging) {
+                                ch.consume()
+                                drag = dx.coerceIn(-limit * 1.6f, limit * 1.6f)
+                            }
+                            if (!ch.pressed) break
+                        }
+                        drag = 0f
+                        if (dragging) {
                             val list = tm.visible(tab.private)
                             val i = list.indexOf(tab)
                             val target = when {
-                                drag <= -limit -> list.getOrNull(i + 1)
-                                drag >= limit -> list.getOrNull(i - 1)
+                                dx <= -limit -> list.getOrNull(i + 1)
+                                dx >= limit -> list.getOrNull(i - 1)
                                 else -> null
                             }
-                            drag = 0f
+                            if (com.nothing.browse.BuildConfig.DEBUG) android.util.Log.i("NBTest", "glissé barre dx=$dx onglet ${i + 1}/${list.size} -> ${target?.let { list.indexOf(it) + 1 }}")
                             if (target != null) {
                                 BrowserView.captureCurrent()
                                 tm.select(target)
                                 app.prompts.toast("Onglet ${list.indexOf(target) + 1} / ${list.size}")
                             }
-                        },
-                        onDragCancel = { drag = 0f },
-                    ) { change, amount ->
-                        change.consume()
-                        drag = (drag + amount).coerceIn(-limit * 1.6f, limit * 1.6f)
+                        }
                     }
                 },
             verticalAlignment = Alignment.CenterVertically,

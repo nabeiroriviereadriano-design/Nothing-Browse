@@ -73,7 +73,9 @@ data class LoginItem(
     val host: String get() = runCatching { Uri.parse(origin).host }.getOrNull()?.removePrefix("www.") ?: origin
 
     fun toGecko(): Autocomplete.LoginEntry = Autocomplete.LoginEntry.Builder()
-        .guid(guid).origin(origin).formActionOrigin(formActionOrigin).httpRealm(httpRealm)
+        .guid(guid).origin(origin)
+        .formActionOrigin(if (formActionOrigin == null && httpRealm == null) "" else formActionOrigin)
+        .httpRealm(httpRealm)
         .username(username).password(password).build()
 
     fun toJson(): JSONObject = JSONObject().put("guid", guid).put("origin", origin)
@@ -230,7 +232,9 @@ class LoginStorage(private val app: NothingBrowseApp) : Autocomplete.StorageDele
 
     override fun onLoginFetch(domain: String): GeckoResult<Array<Autocomplete.LoginEntry>> {
         if (!app.prefs.settings.value.savePasswords) return GeckoResult.fromValue(emptyArray())
-        return GeckoResult.fromValue(active().forDomain(domain).map { it.toGecko() }.toTypedArray())
+        val found = active().forDomain(domain).map { it.toGecko() }.toTypedArray()
+        if (com.nothing.browse.BuildConfig.DEBUG) android.util.Log.i("NBTest", "identifiants demandés pour $domain : ${found.size}")
+        return GeckoResult.fromValue(found)
     }
 
     override fun onLoginFetch(): GeckoResult<Array<Autocomplete.LoginEntry>> {
